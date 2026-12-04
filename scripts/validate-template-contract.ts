@@ -33,6 +33,7 @@ const COMMON_REQUIRED_FILES = [
   "packages/core/tsconfig.json",
   "packages/core/src/config/registry.json",
   "packages/core/src/config/domain-registry.json",
+  "packages/core/src/config/domain-tools.json",
   "packages/core/src/config/profileRegistry.ts",
   "packages/core/src/config/applicationComposition.ts",
   "packages/core/src/application-cell.ts",
@@ -284,14 +285,19 @@ function checkToolNames(root: string, issues: TemplateContractIssue[]): void {
   if (existsSync(sourceRoot))
     collectRegisteredToolNames(sourceRoot, registered);
 
-  const tools = readJson(root, "packages/core/src/config/tools.json", issues);
-  if (isRecord(tools)) {
-    for (const name of Object.keys(tools)) {
-      if (!registered.has(name)) {
-        issues.push({
-          path: "packages/core/src/config/tools.json",
-          message: `herramienta sin registerTool en el código: ${name}`,
-        });
+  for (const relativePath of [
+    "packages/core/src/config/tools.json",
+    "packages/core/src/config/domain-tools.json",
+  ]) {
+    const tools = readJson(root, relativePath, issues);
+    if (isRecord(tools)) {
+      for (const name of Object.keys(tools)) {
+        if (!registered.has(name)) {
+          issues.push({
+            path: relativePath,
+            message: `herramienta sin registerTool en el código: ${name}`,
+          });
+        }
       }
     }
   }
