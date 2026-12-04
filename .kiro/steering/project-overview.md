@@ -12,7 +12,7 @@ Motor de automatización con herramientas que se activan por célula. El LLM es 
 
 ## Dos caminos para ejecutar
 
-1. **Cadena sugerida por Jev (sin LLM).** `UnifiedCortex.runConversation` consulta a Jev sobre `tools.json` filtrado por las células permitidas del tenant. Si la cadena es `scrape_url→db_insert`, el gate ejecuta sin LLM, pide los datos que falten y responde por el historial. Detalle en `biocore-jev-pre-routing.md`.
+1. **Cadena sugerida por Jev (sin LLM).** `UnifiedCortex.runConversation` consulta a Jev sobre `tools.json` y `domain-tools.json`, filtrados por las células permitidas del tenant. Si la cadena es `scrape_url→db_insert`, el gate ejecuta sin LLM, pide los datos que falten y responde por el historial. Detalle en `biocore-jev-pre-routing.md`.
 2. **LLM con herramientas por célula.** Cuando no aplica el gate, el LLM recibe la pista de Jev y las herramientas de la célula activa. `stimulate_differentiation` muta la célula al tipo elegido.
 
 ## Estructura de carpetas (este checkout)
@@ -23,10 +23,12 @@ bio-template/
 ├── packages/
 │   ├── core/                       ← motor + extensión de dominio del template
 │   │   └── src/
-│   │       ├── atoms/              → Funciones puras (schema, toolFormat, interpolation, paths, cellRouter, reflexSelector, chainExtraction, sequence)
+│   │       ├── atoms/              → Funciones puras (schema, toolFormat, chainExtraction, chainSpec, sequence, paths)
 │   │       ├── cells/              → CellServer: servidor MCP que muta por tipo de célula
-│   │       ├── config/             → registry.json, domain-registry.json, tools.json, domain-profile.ts, toolCatalog.ts, applicationComposition.ts
+│   │       ├── config/             → registry.json, domain-registry.json, tools.json, domain-tools.json, domain-profile.ts, applicationProfiles.ts, toolCatalog.ts, applicationComposition.ts
 │   │       ├── infrastructure/     → CircuitBreaker, PerfMonitor, RateLimiter, Scheduler, TenantDatabaseManager
+│   │       │   └── jev/            → Adaptadores Jev: reflexSelector, cellRouter, executionGuardrail, modelSelection
+│   │       ├── types/              → Contratos compartidos de LLM y reflexes
 │   │       ├── molecules/          → DatabaseMolecule, ExampleMolecule (dominio), ReflexMolecule (historial), HTTP, Scraper, Git, Gmail, etc.
 │   │       ├── organisms/          → Controla cada célula como proceso hijo
 │   │       ├── server/             → ProductionServer, HealthServer, TenantManager, rutas HTTP
@@ -71,17 +73,18 @@ En el template no hay `packages/restaurant`. El dominio vive en `packages/core/s
 | monitor           | Hereda de `sensory`; expone `http_get`, `execute_cli`, `check_command`, `system_info`                                             |
 | example (dominio) | `create_record`, `get_record`, `list_records`, `update_record_status`, `delete_record` (definidas en `applicationComposition.ts`) |
 
-Las herramientas se registran con `registerTool("nombre", ...)`. Ese nombre es la fuente de verdad: `tools.json` y `registry.json` deben coincidir con él. `scripts/validate-template-contract.ts` lo verifica.
+Las herramientas se registran con `registerTool("nombre", ...)`. Ese nombre es la fuente de verdad: `registry.json` y `tools.json` (motor) o `domain-registry.json` y `domain-tools.json` (dominio) deben coincidir con él. `scripts/validate-template-contract.ts` lo verifica.
 
 ## Catálogo de Jev
 
-- `config/tools.json` contiene nombre → descripción, solo para herramientas que existen en código.
-- `config/toolCatalog.ts` filtra ese archivo por las células permitidas del tenant, usando el registry.
-- Las herramientas de dominio todavía no están en `tools.json`. Es una decisión pendiente.
+- `config/tools.json` contiene las descripciones de las herramientas del motor; `config/domain-tools.json`, las del dominio. Un nombre repetido entre ambos es un error de arranque.
+- `config/toolCatalog.ts` une ambos archivos y los filtra por las células permitidas del tenant, usando el registry.
+- `config/domain-tools.json` es obligatorio para el validador del template.
 
 ## Perfiles y modos de despliegue
 
 - **Perfil** (`TENANT_PROFILE`): define células permitidas (`allowedCells`), agente `.md` y herramientas. En `domain-profile.ts` el perfil `domain` permite `example`, `memory` y `sensory`.
+- `profileRegistry.ts` es un almacén genérico y arranca vacío. `applicationProfiles.ts` registra el perfil de dominio y fija el default; lo invocan `ProductionServer` y los servidores MCP standalone antes de crear sesiones.
 - **Modo** (`DEPLOYMENT_MODE`): `studio` (varios clientes gestionados desde la plataforma) o `single` (un solo negocio, `TENANT_ID`).
 - Un despliegue por estudio o negocio. Ver `DECISIONS-AND-CONFIG.md`, secciones 3.2 y 3.9.
 
@@ -132,8 +135,6 @@ Scripts que aparecían en versiones anteriores y **no existen en este checkout**
 
 ## Pendientes conocidos
 
-- Herramientas de dominio fuera del catálogo de Jev.
-- Ruta de streaming (`/api/chat/stream`) sin gate de cadenas.
 - API key de Gemini inválida.
 - Polling duplicado en el dashboard (`useApi` con intervalos fijos por componente).
 - Lista fija de perfiles en `platform_tenants`.
