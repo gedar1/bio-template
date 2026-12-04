@@ -32,6 +32,7 @@ Sin estas respuestas no pasas a la fase 1.
 ## Fase 1: documento de diseño
 
 Un archivo en `docs/` con:
+
 - Entidades y estados (de la fase 0).
 - Herramientas propuestas, con nombre, célula y parámetros.
 - Qué decide Jev y qué decide código.
@@ -43,13 +44,14 @@ Revísalo con el experto antes de implementar. Registra las decisiones en `docs/
 ## Fase 2: modelo de datos
 
 - Una molécula por entidad, o por agregado, con `initialize()` y `dispose()`.
-- Tablas con `CREATE TABLE IF NOT EXISTS`. Las migraciones que cambian columnas necesitan respaldo previo. No repitas el error de `ReflexMolecule.runMigration()`, que borra tablas en cada arranque.
+- Tablas con `CREATE TABLE IF NOT EXISTS`, creadas en aprovisionamiento. Las migraciones que cambian columnas necesitan respaldo previo. `ReflexMolecule` ya no ejecuta `runMigration()` ni `DROP TABLE` al arrancar.
+- El DDL no se ejecuta desde cadenas: `setup` no vacío se rechaza al validar el perfil.
 - Los estados se modelan como valores válidos en el código y en la base, no como texto libre.
 - Nombres de tabla y columna validados con `isSqlIdentifier` si vienen de fuera.
 
 ## Fase 3: herramientas
 
-- Cada herramienta pertenece a una célula. Su nombre coincide en el registry, en `tools.json` y en el handler. `validate-template` lo verifica.
+- Cada herramienta pertenece a una célula. Su nombre coincide en el registry, en el handler y en `tools.json` (motor) o `domain-tools.json` (dominio). `validate-template` lo verifica.
 - Las descripciones incluyen qué hace, qué no hace y un ejemplo válido. Ejemplo que funcionó: la descripción de `db_query` indica cómo listar tablas y columnas, y eso evitó intentos con `PRAGMA`.
 - Esquemas de entrada explícitos. Evita `z.array(z.any())`: el conversor a JSON Schema lo deja sin `items` y el validador de proveedores rechaza la lista de herramientas completa.
 - Las herramientas de escritura validan estado antes de actuar. Una factura en `aprobado` no vuelve a `leído` desde el LLM.
@@ -57,13 +59,16 @@ Revísalo con el experto antes de implementar. Registra las decisiones en `docs/
 ## Fase 4: perfil
 
 En `config/` del vertical:
+
 - `allowedCells`: solo las células que el caso necesita. Menos células, menos superficie.
-- `chains`: secuencias fijas, sin LLM. Cada paso con su célula, y `requires` solo con extractores disponibles (hoy: `url` y `text`). Si una cadena necesita un documento, primero hay que agregar el extractor.
+- `chains`: secuencias fijas, sin LLM. Cada paso con su célula. `requires` admite hasta 3 datos (`url` o `text`), con `retry` y `optional`; `avoidTerms` evita que una pregunta con filtros caiga en una cadena que no los soporta. `setup` no se ejecuta en runtime.
 - `agentFile`: prompt corto.
+- Registro: `applicationProfiles.ts` registra el perfil y fija el default; `profileRegistry.ts` no precarga dominio.
 
 ## Fase 5: guardrails
 
 Para cada herramienta que modifica datos, responde por escrito:
+
 - ¿Qué la puede activar? (el LLM, una cadena, un endpoint).
 - ¿Qué valida antes de ejecutar?
 - ¿Requiere confirmación humana? Si el dato afecta un reporte o un pago, la respuesta debe ser sí.
@@ -89,6 +94,7 @@ Los guardrails se prueban con casos negativos: intentos de borrar, de escribir f
 ## Fase 8: validación
 
 Antes de cada entrega, en este orden:
+
 1. `npx tsc --noEmit` en core y en dashboard.
 2. `npm run validate-template`.
 3. Tests de core, incluidos los de los guardrails del vertical.

@@ -1,7 +1,4 @@
-import type {
-  ReflexMatch,
-  ReflexStep,
-} from "../../molecules/ReflexMolecule.js";
+import type { ReflexMatch, ReflexStep } from "../../types/reflex.js";
 
 /**
  * Strategy interface for reflex (procedural memory).

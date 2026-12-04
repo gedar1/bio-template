@@ -13,7 +13,13 @@
  */
 export const CHAIN_MIN_SIMILARITY = 0.7;
 
-/** Aviso cuando hay una ejecución pendiente y el siguiente mensaje no trae el dato requerido. */
+/** Respuestas que no sirven antes de descartar la consulta pendiente. */
+export const MAX_PENDING_ATTEMPTS = 2;
+
+/** Mensaje cuando se agotan los intentos de una consulta pendiente. */
+export const PENDING_GAVE_UP_WARNING =
+  "No pude identificar el dato después de varios intentos. Vuelve a enviar tu instrucción completa.";
+
 export const PENDING_DISCARDED_WARNING =
   "Descarté la ejecución pendiente porque el mensaje no trae el dato que necesitaba. Envía de nuevo tu instrucción con ese dato.";
 
@@ -71,4 +77,22 @@ export function extractUrl(text: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** Quita acentos y pasa a minúsculas, para comparar términos sin depender de la tilde. */
+const normalizeForMatch = (text: string): string =>
+  text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+
+/**
+ * Indica si el texto menciona alguno de los términos. Sin acentos y sin distinguir mayúsculas.
+ * Se usa para que una cadena no responda una pregunta con filtro, por ejemplo un estado.
+ *
+ * @example mentionsAny("cuáles son mis gastos aprobados", ["aprobad"]) // → true
+ */
+export function mentionsAny(text: string, terms: readonly string[]): boolean {
+  const normalized = normalizeForMatch(text);
+  return terms.some((term) => normalized.includes(normalizeForMatch(term)));
 }

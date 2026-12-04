@@ -4,59 +4,11 @@ import type { IMolecule } from "./interfaces/IMolecule.js";
 import { normalizeSequence } from "../atoms/sequence.js";
 import type { PerfMonitor } from "../infrastructure/PerfMonitor.js";
 import { resolveDataPath } from "../atoms/paths.js";
+import type { ReflexRecord, ReflexStep } from "../types/reflex.js";
+
+export type { ReflexMatch, ReflexRecord, ReflexStep } from "../types/reflex.js";
 
 const log = createLogger("ReflexMolecule");
-
-// ─── Interfaces ───────────────────────────────────────────────────────────────
-
-/** Un paso de ejecución en la secuencia: mutación o tool call */
-export interface ReflexStep {
-  /** "mutate:sensory" | "scrape_url" | "db_insert" | etc. */
-  action: string;
-  /** Parámetros opcionales que ayudan al LLM a adaptar el reflex */
-  paramKeys?: string[];
-  /** Declarative output chaining: which arg key of the NEXT step receives this step's output */
-  chainOutputTo?: string;
-}
-
-/** Un reflejo guardado: secuencia de herramientas de una tarea exitosa */
-export interface ReflexRecord {
-  id: number;
-  /** Resumen de la tarea original (primeras 200 chars del input) */
-  taskSummary: string;
-  /** Secuencia canónica: "mutate:sensory->scrape_url->mutate:memory->db_insert" */
-  sequence: string;
-  /** Pasos deserializados */
-  steps: ReflexStep[];
-  /** Número de veces que se registró la secuencia (historial, no decide nada) */
-  successCount: number;
-  /** Número de veces que falló al reutilizarse */
-  failureCount: number;
-  /** Timestamp del último uso */
-  lastUsed: number;
-  /** Schema versions at creation time (null for legacy reflexes) */
-  schemaVersions: Record<string, string> | null;
-  /** Similitud con el input actual (solo en resultados de búsqueda) */
-  similarity?: number;
-  /** Puntaje compuesto (solo en resultados de búsqueda) */
-  compositeScore?: number;
-}
-
-/** Sugerencia de cadena para un input */
-export interface ReflexMatch {
-  record: ReflexRecord;
-  /** Confianza de la sugerencia (0-1) */
-  similarity: number;
-  /** Puntaje compuesto */
-  compositeScore: number;
-  /** Modo recomendado. Solo "hint": la sugerencia la usa el orquestador */
-  mode: "reflex" | "hint" | "none";
-  /** If degraded, the reason */
-  degradationReason?:
-    | "missing_params"
-    | "schema_mismatch"
-    | "execution_failure";
-}
 
 /**
  * Molécula de historial de cadenas — "Procedural Memory" de BioCore.
@@ -97,9 +49,6 @@ export class ReflexMolecule implements IMolecule {
     this.db = new Database(this.dbPath);
     this.db.pragma("journal_mode = WAL");
 
-    // Ejecutar script de migración para limpiar tablas obsoletas
-    this.runMigration();
-
     this.initTable();
 
     log.info({ path: this.dbPath }, "ReflexMolecule conectada");
@@ -125,24 +74,6 @@ export class ReflexMolecule implements IMolecule {
     `);
     // Add new columns if they don't exist (backward compatible)
     this.addColumnIfNotExists("schema_versions", "TEXT DEFAULT NULL");
-  }
-
-  private runMigration(): void {
-    try {
-      // Drop obsolete tables from old schema
-      // reflexes_atomic and reflex_dependencies were for atomic reflexes
-      // Now: tools.json = atoms, reflexes table = sequences only
-      this.db.exec("DROP TABLE IF EXISTS reflex_dependencies");
-      this.db.exec("DROP TABLE IF EXISTS reflexes_atomic");
-
-      log.info("Migration: Obsolete reflex tables cleaned up");
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      log.warn(
-        { error: message },
-        "Migration: Failed to clean obsolete tables (may not exist)",
-      );
-    }
   }
 
   private addColumnIfNotExists(column: string, definition: string): void {

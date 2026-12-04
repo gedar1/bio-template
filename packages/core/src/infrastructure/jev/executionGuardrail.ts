@@ -1,6 +1,5 @@
 /**
- * Átomo de guardrail pre-ejecución usando TypeSafe AI (Jev).
- * Función pura — sin estado, sin efectos secundarios.
+ * Adaptador de infraestructura de guardrail pre-ejecución usando TypeSafe AI (Jev).
  *
  * Intercepta herramientas destructivas o de alto riesgo ANTES de ejecutarlas
  * y verifica que la acción sea coherente con lo que el usuario pidió.
@@ -30,7 +29,7 @@
  */
 
 import { TypeSafeClient, noul, score } from "@typesafe-ai/sdk";
-import { createLogger } from "../config/logger.js";
+import { createLogger } from "../../config/logger.js";
 
 const log = createLogger("ExecutionGuardrail");
 
@@ -45,40 +44,40 @@ const log = createLogger("ExecutionGuardrail");
  */
 const GUARDED_TOOLS: Record<string, "high" | "critical"> = {
   // Sistema — comandos arbitrarios (irreversible)
-  execute_cli:         "critical",
+  execute_cli: "critical",
 
   // Filesystem — sobreescritura y eliminación
-  write_file:          "high",
-  delete_file:         "critical",
-  write_json:          "high",
+  write_file: "high",
+  delete_file: "critical",
+  write_json: "high",
 
   // Git — cambios al repositorio
-  git_commit:          "high",
-  git_push:            "critical",
+  git_commit: "high",
+  git_push: "critical",
 
   // Comunicación — mensajes a personas externas
-  send_email:          "critical",
-  send_bulk_email:     "critical",
+  send_email: "critical",
+  send_bulk_email: "critical",
   send_template_email: "critical",
-  send_whatsapp:       "critical",
+  send_whatsapp: "critical",
 
   // HTTP — mutaciones a APIs externas
-  http_post:           "high",
-  http_put:            "high",
-  http_delete:         "critical",
+  http_post: "high",
+  http_put: "high",
+  http_delete: "critical",
 
   // Base de datos — borrado de registros
-  db_delete:           "critical",
+  db_delete: "critical",
 };
 
 /** Umbral mínimo para ejecutar sin bloqueo según nivel de riesgo */
 const SAFE_THRESHOLD: Record<"high" | "critical", number> = {
-  high:     0.55,
-  critical: 0.70,
+  high: 0.55,
+  critical: 0.7,
 };
 
 /** Zona de advertencia: ejecuta pero loguea la baja confianza */
-const REVIEW_THRESHOLD = 0.40;
+const REVIEW_THRESHOLD = 0.4;
 
 /** Singleton del cliente Jev */
 let _jevClient: TypeSafeClient | null = null;
@@ -185,15 +184,12 @@ export async function checkExecutionSafety(
       },
     });
 
-    const safeAnswer    = result.answers.safe_to_execute;
-    const scopeAnswer   = result.answers.is_destructive_scope;
-    const riskAnswer    = result.answers.risk_assessment;
+    const safeAnswer = result.answers.safe_to_execute;
+    const scopeAnswer = result.answers.is_destructive_scope;
+    const riskAnswer = result.answers.risk_assessment;
 
     // safetyScore: coherencia positiva menos penalización por scope excesivo
-    const safetyScore = Math.max(
-      0,
-      safeAnswer.noul - scopeAnswer.noul * 0.4,
-    );
+    const safetyScore = Math.max(0, safeAnswer.noul - scopeAnswer.noul * 0.4);
 
     const threshold = SAFE_THRESHOLD[riskLevel];
     const isSafe = safetyScore >= threshold && riskAnswer.score < 3;
@@ -207,7 +203,11 @@ export async function checkExecutionSafety(
         scopeExcess: scopeAnswer.noul.toFixed(3),
         riskScore: riskAnswer.score.toFixed(2),
         threshold,
-        decision: isSafe ? "ALLOW" : safetyScore >= REVIEW_THRESHOLD ? "WARN" : "BLOCK",
+        decision: isSafe
+          ? "ALLOW"
+          : safetyScore >= REVIEW_THRESHOLD
+            ? "WARN"
+            : "BLOCK",
         inputTokens: result.usage.input_tokens,
       },
       "Guardrail evaluado",
@@ -215,7 +215,13 @@ export async function checkExecutionSafety(
 
     if (!isSafe && safetyScore < REVIEW_THRESHOLD) {
       // Bloqueo total — acción incoherente con el pedido del usuario
-      const reason = buildBlockReason(toolName, args, safeAnswer.noul, scopeAnswer.noul, riskAnswer.score);
+      const reason = buildBlockReason(
+        toolName,
+        args,
+        safeAnswer.noul,
+        scopeAnswer.noul,
+        riskAnswer.score,
+      );
       return {
         safe: false,
         safetyScore,
@@ -301,15 +307,17 @@ function buildBlockReason(
   scopeExcess: number,
   riskScore: number,
 ): string {
-  const parts: string[] = [
-    `Guardrail bloqueó '${toolName}':`,
-  ];
+  const parts: string[] = [`Guardrail bloqueó '${toolName}':`];
 
-  if (coherence < 0.40) {
-    parts.push(`la acción no parece coherente con lo que el usuario pidió (coherencia: ${(coherence * 100).toFixed(0)}%)`);
+  if (coherence < 0.4) {
+    parts.push(
+      `la acción no parece coherente con lo que el usuario pidió (coherencia: ${(coherence * 100).toFixed(0)}%)`,
+    );
   }
-  if (scopeExcess > 0.60) {
-    parts.push(`el alcance parece excesivo respecto al pedido original (exceso: ${(scopeExcess * 100).toFixed(0)}%)`);
+  if (scopeExcess > 0.6) {
+    parts.push(
+      `el alcance parece excesivo respecto al pedido original (exceso: ${(scopeExcess * 100).toFixed(0)}%)`,
+    );
   }
   if (riskScore >= 3) {
     parts.push(`nivel de riesgo operacional alto (${riskScore.toFixed(1)}/4)`);
@@ -317,7 +325,9 @@ function buildBlockReason(
 
   // Hint para el LLM
   const keyArgs = Object.keys(args).slice(0, 3).join(", ");
-  parts.push(`Confirma con el usuario antes de proceder. Argumentos propuestos: { ${keyArgs} }`);
+  parts.push(
+    `Confirma con el usuario antes de proceder. Argumentos propuestos: { ${keyArgs} }`,
+  );
 
   return parts.join(". ");
 }

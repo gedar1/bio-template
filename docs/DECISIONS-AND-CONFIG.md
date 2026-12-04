@@ -121,7 +121,7 @@ Hay dos tipos de base, y cada dato va en una sola:
 - Ejemplo para un restaurante: `inventory(item, quantity, unit, updated_at)`.
 - Jev elige herramientas de dominio (por ejemplo `inventory_stock(item)`), no tablas. Las herramientas genéricas `db_*` reciben la tabla de quien pregunta y no son el camino del negocio.
 - Si la tabla está vacía, la respuesta dice que no hay registros. No inventa cantidades.
-- Pendiente: las herramientas de dominio aún no están en el catálogo de Jev.
+- Las herramientas de dominio entran al catálogo de Jev desde `domain-tools.json`; `toolCatalog.ts` las une con las del motor y rechaza nombres duplicados.
 
 **Rutas:** las rutas relativas de `DATABASE_PATH` y `DATABASE_DIR` se resuelven desde la raíz del proyecto (`resolveDataPath` en `atoms/paths.ts`), no desde el directorio de trabajo del proceso. Antes, un proceso lanzado desde `packages/core` creaba su propio `data/`. Se eliminó esa copia sobrante.
 
@@ -131,14 +131,13 @@ Hay dos tipos de base, y cada dato va en una sola:
 
 **Qué se conserva:**
 
-- La confianza mínima del primer paso de Jev (`REFLEX_SELECTION_THRESHOLD = 0.7`). Es una guardia: sin ella, el gate ejecutaría cadenas con confianza baja.
-- El umbral del gate `scrape_url→db_insert` (`CHAIN_MIN_SIMILARITY = 0.7`).
+- La confianza mínima del primer paso de Jev (`REFLEX_SELECTION_THRESHOLD = 0.7`). Es una guardia: sin ella, el gate ejecutaría cadenas con confianza baja. La confianza de la cadena usa el mínimo entre el primer paso y el siguiente.
+- El umbral del gate de cadenas (`CHAIN_MIN_SIMILARITY = 0.7`).
 - El conteo de éxito en la tabla `reflexes`, como historial. Ya no decide nada.
 
 **Retirado después:** `executeReflex` con sus versiones de esquema, el índice vectorial, los embeddings y las dependencias `@xenova/transformers` y `hnswlib-node`. La columna `embedding` de `reflexes` queda vacía, por compatibilidad con la tabla existente.
 
 ---
-
 
 ### 3.12 Cadenas declaradas en el perfil
 
@@ -169,7 +168,6 @@ Hay dos tipos de base, y cada dato va en una sola:
 **Limitación:** `better-sqlite3` no expone un autorizador, así que el bloqueo de `ATTACH` depende del validador de SQL (`atoms/sqlSafety.ts`). La conexión `readonly` es la segunda barrera.
 
 **Pendiente:** `db_delete` figura en el guardarraíl, pero no está registrada en `CellServer`. Revisar si se implementa con confirmación o se retira de la lista.
-
 
 ## 4. Configuración
 
@@ -228,14 +226,14 @@ Ordenado por prioridad:
 4. **Agregar `ownerId` al registro de tenants** para el modelo estudio → clientes.
 5. **Gestión de credenciales por estudio.** Claves de LLM, Jev, Gmail y WhatsApp guardadas cifradas, con clave maestra `BIOCORE_SECRET_KEY`. Mostrar solo los últimos 4 caracteres. Override opcional por tenant.
 6. **Panel de negocio por perfil dentro de `WorkspaceShell`.** Registro de perfiles (`perfil → paneles y etiquetas`) que reemplace el `switch` de `DomainWidgets`.
-7. **Streaming en el chat.** El chat de ejecuciones ya usa `POST /api/chat`. `POST /api/chat/stream` no pasa por el gate de cadenas, así que una ejecución por streaming no pide la URL.
+7. **Streaming en el chat.** `POST /api/chat/stream` usa `TenantManager.chatStream` → `UnifiedCortex.chatStream` → `runConversation`, así que comparte gate, pendientes, pista y pre-routing con `chat()`. Falta verificación en vivo de esa ruta con el backend levantado.
 8. **Quitar el overlay temporal.** `WorkspaceShell` ya está montado en `App.tsx`; falta integrarlo al layout real.
 
 ---
 
 ## 6. Deuda técnica y riesgos conocidos
 
-- **`ReflexMolecule.runMigration()` borra `reflexes_atomic` y `reflex_dependencies` en cada arranque**, sin respaldo. Es correcto mientras esas tablas estén vacías u obsoletas, pero debería retirarse una vez confirmado el estado de todas las BDs.
+- **`ReflexMolecule` ya no borra tablas al arrancar.** Se retiró `runMigration()` y sus `DROP TABLE`. La tabla de historial se crea con `CREATE TABLE IF NOT EXISTS`. El DDL de negocio va en aprovisionamiento; las cadenas con `setup` no vacío se rechazan.
 - **`data/biocore.db`** se copió desde la raíz. Confirmar que el archivo de la raíz ya no se usa antes de borrarlo.
 - **Lint:** `SectionNav/index.tsx` exporta constantes junto al componente y genera 3 errores de `react-refresh/only-export-components`. Vienen del código original. Mover las constantes a un archivo aparte.
 - **Ruta semántica retirada.** `POST /api/platform/semantic_route`, `TenantManager.evaluateSemanticRoute` y su pipeline de ranking se eliminaron. Con ellos se fueron la herramienta `execute_detected_chain`, `ReflexOrchestrator` y `types/semantic.ts`. El chat no cambió: sigue usando el gate de `UnifiedCortex`.
@@ -250,7 +248,7 @@ Ordenado por prioridad:
 
 **Verificado por build, tests o lint:**
 
-- Core compila y los 88 tests pasan tras cada cambio de backend.
+- Core compila y los 115 tests pasan tras cada cambio de backend.
 - Dashboard compila (`tsc -b` y `vite build`).
 - Cierre de `history` y modo `single` compilan y no rompen tests existentes.
 

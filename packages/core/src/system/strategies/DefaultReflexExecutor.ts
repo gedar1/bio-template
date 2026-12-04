@@ -1,11 +1,8 @@
 import { createLogger } from "../../config/logger.js";
 import type { ILogger } from "../../config/ILogger.js";
 import { buildJevToolCatalog } from "../../config/toolCatalog.js";
-import {
-  ReflexMolecule,
-  type ReflexStep,
-  type ReflexMatch,
-} from "../../molecules/ReflexMolecule.js";
+import { ReflexMolecule } from "../../molecules/ReflexMolecule.js";
+import type { ReflexStep, ReflexMatch } from "../../types/reflex.js";
 import type { IPerfTracker } from "./IPerfTracker.js";
 import type { IReflexExecutor } from "./IReflexExecutor.js";
 
@@ -59,7 +56,8 @@ export class DefaultReflexExecutor implements IReflexExecutor {
         return null;
       }
 
-      const { jevEvaluateAll } = await import("../../atoms/reflexSelector.js");
+      const { jevEvaluateAll } =
+        await import("../../infrastructure/jev/reflexSelector.js");
       const selection = await jevEvaluateAll(input, catalog);
 
       if (!selection) {

@@ -7,7 +7,10 @@ import type { ChainDefinition, ExtractorName } from "../config/chainSchema.js";
 import { extractUrl } from "./chainExtraction.js";
 
 /** Extractores del motor. El perfil referencia el nombre, no la implementación. */
-export const EXTRACTORS: Record<ExtractorName, (text: string) => string | null> = {
+export const EXTRACTORS: Record<
+  ExtractorName,
+  (text: string) => string | null
+> = {
   url: (text) => extractUrl(text),
   text: (text) => {
     const trimmed = text.trim();
@@ -43,12 +46,13 @@ export type ResolvedArgs =
  */
 export function resolveArgs(
   template: unknown,
-  values: Readonly<Record<string, string>>,
+  values: Readonly<Record<string, string | undefined>>,
   previous: unknown,
 ): ResolvedArgs {
   if (typeof template === "string") {
     if (template === "$previous") return { ok: true, value: previous };
-    if (template === "$now") return { ok: true, value: new Date().toISOString() };
+    if (template === "$now")
+      return { ok: true, value: new Date().toISOString() };
     if (template.startsWith("$requires.")) {
       const name = template.slice("$requires.".length);
       return name in values

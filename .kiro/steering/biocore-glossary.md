@@ -11,16 +11,16 @@ Definiciones de los componentes tal como existen en `packages/core/src`. Para el
 
 Modelo de TypeSafe que devuelve decisiones tipadas. BioCore lo usa para elegir cadenas de herramientas y tipos de célula sin llamar al LLM.
 
-- **Archivo:** `atoms/reflexSelector.ts` (`jevEvaluateAll`)
-- **Llamadas:** dos secuenciales por mensaje. La primera pregunta por el primer paso y si la tarea es multi-paso, con el catálogo completo. La segunda pregunta por el siguiente paso, con el primero como dato. `ninguno` significa que la tarea termina en un paso.
+- **Archivo:** `infrastructure/jev/reflexSelector.ts` (`jevEvaluateAll`)
+- **Llamadas:** dos secuenciales por mensaje. La primera pregunta por el primer paso y si la tarea es multi-paso, con el catálogo completo más la opción `ninguno`. La segunda pregunta por el siguiente paso, con el primero como dato. `ninguno` significa que no hay herramienta o que la tarea termina en un paso.
 - **Salida:** `ReflexSelection` con `record.sequence`, `confidence` y `source: "jev"`.
-- **Umbral:** `REFLEX_SELECTION_THRESHOLD = 0.7` es una guardia para que no se formen cadenas de baja confianza.
+- **Umbral:** `REFLEX_SELECTION_THRESHOLD = 0.7` es una guardia para que no se formen cadenas de baja confianza. La confianza de la cadena es `Math.min(primaryConfidence, nextConfidence)`.
 - **Consumo:** los logs reportan entre 550 y 700 tokens de entrada y unos 150 de salida por llamada. No hay medición en otro entorno.
 - **Relacionado:** [[biocore-jev-pre-routing]], [[biocore-execution-flow]]
 
 ## Gate de cadenas
 
-Paso de `UnifiedCortex.runConversation` que ejecuta sin LLM una cadena declarada en el perfil (`domain-profile.ts`, campo `chains`) cuando Jev sugiere su secuencia con similitud ≥ `CHAIN_MIN_SIMILARITY` (0.7, en `atoms/chainExtraction.ts`). Si la cadena pide un dato y el mensaje no lo trae, guarda un pendiente con vencimiento de 24 horas (`DefaultPendingChainStore`). El siguiente mensaje de la misma sesión intenta completar la cadena. El pendiente vive en memoria y se pierde al reiniciar el proceso.
+Paso de `UnifiedCortex.runConversation` que ejecuta sin LLM una cadena declarada en el perfil (`domain-profile.ts`, campo `chains`) cuando Jev sugiere su secuencia con similitud ≥ `CHAIN_MIN_SIMILARITY` (0.7, en `atoms/chainExtraction.ts`). `requires` admite hasta 3 datos, con `retry` y `optional`; `avoidTerms` deja la pregunta al modelo. Si falta un dato obligatorio, guarda un pendiente con vencimiento de 24 horas (`DefaultPendingChainStore`). El siguiente mensaje de la misma sesión intenta completar la cadena. El pendiente vive en memoria y se pierde al reiniciar el proceso.
 
 - **Aplica en `chat()` y `chatStream()`.** Ambas rutas llaman a `runConversation`.
 - **Declaración:** cada perfil define sus cadenas. Un perfil sin cadenas no activa el gate.
@@ -28,7 +28,7 @@ Paso de `UnifiedCortex.runConversation` que ejecuta sin LLM una cadena declarada
 
 ## Pre-router
 
-Paso de `UnifiedCortex.preRoute` que elige un tipo de célula con `preCellRoute` (`atoms/cellRouter.ts`) y lo muta antes del LLM. Se omite si ese tipo ya se mutó en el mensaje.
+Paso de `UnifiedCortex.preRoute` que elige un tipo de célula con `preCellRoute` (`infrastructure/jev/cellRouter.ts`) y lo muta antes del LLM. Se omite si ese tipo ya se mutó en el mensaje.
 
 - **Relacionado:** [[biocore-llm-decision-flow]]
 
@@ -85,8 +85,9 @@ Función pura sin estado ni efectos. No importa moléculas, células, organismos
 - **Directorio:** `atoms/*.ts`
 - **Funciones de esquema y herramientas:** `cleanSchemaForLLM()`, `deduplicateTools()` (`schema.ts`); `formatToolsForAnthropic()`, `formatToolsForGemini()`, `formatToolsForOpenAI()` (`toolFormat.ts`)
 - **Funciones de registro:** `resolveTools()`, `resolveAllTools()` (`registry.ts`)
-- **Funciones de Jev:** `jevEvaluateAll()` (`reflexSelector.ts`); `preCellRoute()` (`cellRouter.ts`); `extractUrl()` (`chainExtraction.ts`); `chainSequence()`, `sequenceKey()`, `resolveArgs()` (`chainSpec.ts`)
-- **Exportado sin uso en el chat:** `chooseModel()` (`modelSelection.ts`). El proveedor se elige por configuración, no por esta función.
+- **Funciones de cadenas:** `extractUrl()` (`chainExtraction.ts`); `chainSequence()`, `sequenceKey()`, `resolveArgs()` (`chainSpec.ts`); requisitos en `chainRequirements.ts`
+- **Adaptadores Jev fuera de atoms:** `jevEvaluateAll()` (`infrastructure/jev/reflexSelector.ts`); `preCellRoute()` (`infrastructure/jev/cellRouter.ts`); `checkExecutionSafety()` (`infrastructure/jev/executionGuardrail.ts`)
+- **Exportado sin uso en el chat:** `chooseModel()` (`infrastructure/jev/modelSelection.ts`). El proveedor se elige por configuración, no por esta función.
 - **Relacionado:** [[biocore-what-llm-receives]]
 
 ## Estímulo (IStimulus)
@@ -134,8 +135,9 @@ Servidor que expone BioCore a IDEs como herramientas MCP. Cada herramienta llama
 
 Configuración que decide qué células puede ver un tenant y qué agente de dominio usa.
 
-- **Archivos:** `config/domain-profile.ts` (el perfil del dominio) y `config/profileRegistry.ts` (esquema del perfil)
+- **Archivos:** `config/domain-profile.ts` (el perfil del dominio), `config/applicationProfiles.ts` (registro y default) y `config/profileRegistry.ts` (esquema y almacén genérico)
 - **Campos:** `allowedCells` (mínimo un tipo), `agentFile` (ruta del `.md`), `description` opcional, `chains` opcional (cadenas que el gate puede ejecutar sin LLM)
+- **Arranque:** el almacén no precarga `domain`. `registerApplicationProfiles()` registra el perfil y llama `setDefaultProfile()` antes de crear sesiones.
 - **Relacionado:** [[biocore-architecture]]
 
 ## Agente de dominio

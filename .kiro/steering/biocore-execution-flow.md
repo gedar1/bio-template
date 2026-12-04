@@ -42,12 +42,12 @@ El pendiente vive en memoria (`DefaultPendingChainStore`), tiene vencimiento de 
 Solo si no hay pendiente:
 
 1. `trackInput(cleanText)` registra el input y reinicia el guardarraíl de mutaciones (`_mutatedTypes`).
-2. `queryReflex(cleanText)` llama a `DefaultReflexExecutor.queryReflex(input, allowedCells)`. Arma el catálogo con `buildJevToolCatalog(allowedCells)` (filtrado de `tools.json` por las células permitidas) y llama a `jevEvaluateAll`.
+2. `queryReflex(cleanText)` llama a `DefaultReflexExecutor.queryReflex(input, allowedCells)`. Arma el catálogo con `buildJevToolCatalog(allowedCells)` (une `tools.json` y `domain-tools.json`, y filtra por las células permitidas) y llama a `jevEvaluateAll` desde `infrastructure/jev/reflexSelector.ts`.
 3. `jevEvaluateAll` hace dos llamadas a Jev, en secuencia:
-   - primer paso, y si la tarea es multi-paso;
+   - primer paso, y si la tarea es multi-paso, con la opción `ninguno` para indicar que ninguna herramienta aplica;
    - siguiente paso, con el primero como dato. `ninguno` significa que la tarea termina en un paso.
 
-Jev devuelve un `ReflexMatch` con `record.sequence` y `similarity`.
+La confianza de la cadena es `Math.min(primaryConfidence, nextConfidence)`. Jev devuelve un `ReflexMatch` con `record.sequence` y `similarity`.
 
 ### 4. Gate de cadenas (sin LLM)
 
@@ -60,14 +60,12 @@ Si no encuentra ninguna, el gate no aplica y el mensaje sigue al paso 5.
 
 Si encuentra una, `handleChain` hace esto:
 
-- Si la cadena declara `requires`, aplica el extractor del requerimiento al mensaje (`EXTRACTORS`: `url` usa `extractUrl`; `text` toma el texto limpio).
-- Si el extractor no encuentra el dato, guarda el `chainId` como pendiente y responde con la pregunta del requerimiento (por ejemplo, "¿Cuál es la URL a scrapear?").
-- Si lo encuentra, ejecuta `runChainSteps`.
+- Si el mensaje contiene algún `avoidTerms` de la cadena, el gate no aplica y la pregunta sigue al modelo.
+- Si la cadena declara `requires`, aplica los extractores en orden. Cada requisito puede tener `retry` (repite la pregunta sin descartar el pendiente) y `optional` (si falta, no se pregunta y el paso se ejecuta sin ese argumento).
+- Si falta un dato obligatorio, guarda el `chainId` como pendiente y responde con la pregunta del requerimiento (por ejemplo, "¿Cuál es la URL a scrapear?").
+- Si están los datos, ejecuta `runChainSteps`.
 
-`runChain` (`system/chainRunner.ts`) ejecuta en este orden:
-
-1. **Setup:** si la cadena tiene sentencias `setup`, muta a la célula `memory` y ejecuta cada SQL con `db_query` directo sobre el organismo. Así el DDL no queda como paso del reflex. Por ejemplo, `CREATE TABLE IF NOT EXISTS` crea la tabla de resultados del tenant.
-2. **Pasos:** por cada paso del perfil, muta a la célula del paso (`routeStimulus` con `source: "jev-chain"`), resuelve los argumentos y llama a la herramienta con `executeAction`. Los argumentos aceptan `$requires.<nombre>` (dato extraído), `$previous` (salida del paso anterior), `$now` (fecha actual) y literales.
+`runChain` (`system/chainRunner.ts`) ejecuta los pasos en orden: por cada paso del perfil, muta a la célula (`routeStimulus` con `source: "jev-chain"`), resuelve los argumentos y llama a la herramienta con `executeAction`. Los argumentos aceptan `$requires.<nombre>` (dato extraído), `$previous` (salida del paso anterior), `$now` (fecha actual) y literales. No ejecuta DDL de `setup`; una cadena con `setup` no vacío se rechaza al cargar el perfil.
 
 Si un paso falla, la respuesta dice qué falló. Si todo sale bien, la respuesta es el texto `done` de la cadena.
 
@@ -77,9 +75,10 @@ Ejemplo del perfil `domain` (`config/domain-profile.ts`), cadena `scrape-store`:
 
 | Paso | Mutación  | Llamada                                                      |
 | ---- | --------- | ------------------------------------------------------------ |
-| 0    | `memory`  | Setup: `CREATE TABLE IF NOT EXISTS jev_chain_results ...`    |
 | 1    | `sensory` | `scrape_url` con `url = $requires.url`                       |
 | 2    | `memory`  | `db_insert` en `jev_chain_results` con `payload = $previous` |
+
+`db_insert` crea la tabla si no existe; no hay DDL en runtime.
 
 ### 5. Pista de Jev (`hint`)
 
@@ -162,12 +161,12 @@ Después de la mutación, `getUnifiedTools()` devuelve el catálogo nuevo. La c�
 | Entrada             | `chat()`, `chatStream()`                                             | `system/implementations/UnifiedCortex.ts`                    |
 | Pendiente           | `runConversation()`, `pendingChains`                                 | `UnifiedCortex.ts`, `strategies/DefaultPendingChainStore.ts` |
 | Consulta Jev        | `queryReflex()`, `trackInput()`                                      | `system/BaseOrchestrator.ts`                                 |
-| Selección de cadena | `jevEvaluateAll()`                                                   | `atoms/reflexSelector.ts`                                    |
-| Catálogo para Jev   | `buildJevToolCatalog()`                                              | `config/toolCatalog.ts`                                      |
+| Selección de cadena | `jevEvaluateAll()`                                                   | `infrastructure/jev/reflexSelector.ts`                       |
+| Catálogo para Jev   | `buildJevToolCatalog()`                                              | `config/toolCatalog.ts` (`tools.json` + `domain-tools.json`) |
 | Gate de cadenas     | `findChain()`, `handleChain()`, `runChainSteps()`                    | `UnifiedCortex.ts`                                           |
 | Ejecución de cadena | `runChain()`, `resolveArgs()`                                        | `system/chainRunner.ts`, `atoms/chainSpec.ts`                |
 | Extractores         | `EXTRACTORS`, `extractUrl()`                                         | `atoms/chainSpec.ts`, `atoms/chainExtraction.ts`             |
-| Pre-routing         | `preRoute()`, `preCellRoute()`                                       | `UnifiedCortex.ts`, `atoms/cellRouter.ts`                    |
+| Pre-routing         | `preRoute()`, `preCellRoute()`                                       | `UnifiedCortex.ts`, `infrastructure/jev/cellRouter.ts`       |
 | Bucle LLM           | `runConversation()` (bucle de proveedores)                           | `UnifiedCortex.ts`                                           |
 | Tool calls          | `executeToolCalls()`                                                 | `UnifiedCortex.ts`                                           |
 | Acción              | `executeAction()`                                                    | `system/BaseOrchestrator.ts`                                 |
