@@ -8,13 +8,14 @@ import {
   GuardrailBlockedError,
   MutationError,
 } from "../errors.js";
-import { deduplicateTools, checkExecutionSafety } from "../atoms/index.js";
+import { deduplicateTools } from "../atoms/index.js";
+import { checkExecutionSafety } from "../infrastructure/jev/executionGuardrail.js";
 import { extractChatView, type ChatView } from "../atoms/chatView.js";
 import type { ILogger } from "../config/ILogger.js";
 import type { IOrchestrator } from "./interfaces/IOrchestrator.js";
 import type { IStimulus } from "./interfaces/IStimulus.js";
 import type { HistoryEntry } from "../molecules/HistoryMolecule.js";
-import type { ReflexStep, ReflexMatch } from "../molecules/ReflexMolecule.js";
+import type { ReflexStep, ReflexMatch } from "../types/reflex.js";
 import {
   DefaultReflexExecutor,
   DefaultHistoryManager,

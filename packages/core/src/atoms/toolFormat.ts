@@ -3,7 +3,7 @@ import type {
   JSONSchemaObject,
   JSONSchemaType,
   LLMTool,
-} from "../system/providers/providerTypes.js";
+} from "../types/llm.js";
 
 export interface AnthropicToolDefinition {
   readonly name: string;

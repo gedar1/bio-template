@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { ChainDefinitionSchema } from "./chainSchema.js";
 import { BioCoreError } from "../errors.js";
-import { DOMAIN_PROFILE_ID, domainProfile } from "./domain-profile.js";
 
 const ProfileIdSchema = z
   .string()
@@ -49,9 +48,13 @@ interface ProfileStore {
   defaultProfile: string;
 }
 
+/**
+ * El motor no conoce perfiles concretos. La aplicación los registra al
+ * arrancar mediante `registerApplicationProfiles()`.
+ */
 const store: ProfileStore = {
-  profiles: new Map([[DOMAIN_PROFILE_ID, domainProfile]]),
-  defaultProfile: DOMAIN_PROFILE_ID,
+  profiles: new Map(),
+  defaultProfile: "",
 };
 
 /**
@@ -85,6 +88,29 @@ export function registerDomainProfile(
 }
 
 /**
+ * Fija el perfil por defecto de la aplicación.
+ * Debe llamarse después de registrar ese perfil.
+ */
+export function setDefaultProfile(profileId: string): void {
+  const idResult = ProfileIdSchema.safeParse(profileId);
+  if (!idResult.success) {
+    throw new BioCoreError(
+      `Invalid profileId: ${idResult.error.issues.map((i) => i.message).join(", ")}`,
+      "VALIDATION_ERROR",
+      { profileId },
+    );
+  }
+  if (!store.profiles.has(profileId)) {
+    throw new BioCoreError(
+      `Cannot set unregistered default profile: ${profileId}`,
+      "VALIDATION_ERROR",
+      { profileId },
+    );
+  }
+  store.defaultProfile = profileId;
+}
+
+/**
  * Retorna todos los perfiles disponibles (core + registrados por domains).
  */
 export function getAvailableProfiles(): Record<string, ProfileConfig> {
@@ -93,6 +119,7 @@ export function getAvailableProfiles(): Record<string, ProfileConfig> {
 
 /**
  * Obtiene el perfil por defecto. Usado cuando no hay TENANT_PROFILE ni profileName explícito.
+ * Devuelve cadena vacía hasta que la aplicación registre y fije su perfil.
  */
 export function getDefaultProfile(): string {
   return store.defaultProfile;

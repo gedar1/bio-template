@@ -26,23 +26,6 @@ const __dirname = getModuleDir(import.meta.url);
 
 const log = createLogger("TenantManager");
 
-const tenantProfiles: {
-  profiles: Record<string, TenantProfile>;
-  defaultProfile: string;
-} = {
-  profiles: Object.fromEntries(
-    Object.entries(getAvailableProfiles()).map(([profileId, profile]) => [
-      profileId,
-      {
-        description: profile.description ?? "",
-        allowedCells: profile.allowedCells,
-        agentFile: profile.agentFile,
-      },
-    ]),
-  ),
-  defaultProfile: getDefaultProfile(),
-};
-
 export interface TenantProfile {
   description: string;
   allowedCells: string[];
@@ -170,11 +153,9 @@ export class TenantManager {
 
     log.info({ tenantId, profile }, "Creando nuevo tenant");
 
-    // Obtener allowedCells del perfil — primero buscar en composed profiles,
-    // luego fallback a los perfiles cargados del JSON
+    // Obtener allowedCells del perfil registrado por la aplicación.
     const composedProfiles = getAvailableProfiles();
-    const profileConfig =
-      composedProfiles[profile] || tenantProfiles.profiles[profile];
+    const profileConfig = composedProfiles[profile];
     const allowedCells = profileConfig?.allowedCells;
     const cortex = new UnifiedCortex({
       tenantId,
@@ -331,8 +312,7 @@ export class TenantManager {
     requested?: string,
   ): string | undefined {
     if (!requested) return undefined;
-    const known =
-      getAvailableProfiles()[requested] ?? tenantProfiles.profiles[requested];
+    const known = getAvailableProfiles()[requested];
     if (known) return requested;
     log.warn(
       { tenantId, profile: requested },
@@ -451,27 +431,19 @@ export class TenantManager {
   getTenantProfile(tenantId: string): TenantProfile | null {
     const tenant = this.tenants.get(tenantId);
     if (!tenant) return null;
-    // Check composed profiles first, then fallback to JSON-loaded profiles
-    const composedProfiles = getAvailableProfiles();
-    const composed = composedProfiles[tenant.profile];
-    if (composed) {
-      return {
-        description: composed.description || "",
-        allowedCells: composed.allowedCells,
-        agentFile: composed.agentFile,
-      };
-    }
-    return tenantProfiles.profiles[tenant.profile] || null;
+    const profile = getAvailableProfiles()[tenant.profile];
+    if (!profile) return null;
+    return {
+      description: profile.description || "",
+      allowedCells: profile.allowedCells,
+      agentFile: profile.agentFile,
+    };
   }
 
-  /** Lista todos los perfiles disponibles (composed + JSON-loaded) */
+  /** Lista todos los perfiles registrados. */
   getAvailableProfilesList(): Record<string, TenantProfile> {
-    const composedProfiles = getAvailableProfiles();
-    // Merge: composed profiles take priority over JSON-loaded
-    const result: Record<string, TenantProfile> = {
-      ...tenantProfiles.profiles,
-    };
-    for (const [id, config] of Object.entries(composedProfiles)) {
+    const result: Record<string, TenantProfile> = {};
+    for (const [id, config] of Object.entries(getAvailableProfiles())) {
       result[id] = {
         description: config.description || "",
         allowedCells: config.allowedCells,

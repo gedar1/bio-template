@@ -67,6 +67,27 @@ export { RateLimiter } from "./infrastructure/RateLimiter.js";
 export { Scheduler } from "./infrastructure/Scheduler.js";
 export { TenantDatabaseManager } from "./infrastructure/TenantDatabaseManager.js";
 
+// ─── Adaptadores Jev (no son átomos) ─────────────────────────
+export { chooseModel } from "./infrastructure/jev/modelSelection.js";
+export { preCellRoute } from "./infrastructure/jev/cellRouter.js";
+export type {
+  CellRouteResult,
+  RouterHistoryEntry,
+} from "./infrastructure/jev/cellRouter.js";
+export {
+  checkExecutionSafety,
+  isGuardedTool,
+  getToolRiskLevel,
+} from "./infrastructure/jev/executionGuardrail.js";
+export type { GuardrailResult } from "./infrastructure/jev/executionGuardrail.js";
+export {
+  jevEvaluateAll,
+  REFLEX_SELECTION_THRESHOLD,
+  NO_STEP,
+  NO_NEXT_STEP,
+} from "./infrastructure/jev/reflexSelector.js";
+export type { ReflexSelection } from "./infrastructure/jev/reflexSelector.js";
+
 // ─── Server ───────────────────────────────────────────────────
 export { MCPExternalServer } from "./server/MCPExternalServer.js";
 export { startMCPHttpServer } from "./server/MCPHttpServer.js";
@@ -97,5 +118,6 @@ export type { Registry, RegistryEntry } from "./config/mergeRegistry.js";
 export {
   registerDomainProfile,
   getAvailableProfiles,
+  setDefaultProfile,
 } from "./config/profileRegistry.js";
 export type { ProfileConfig } from "./config/profileRegistry.js";

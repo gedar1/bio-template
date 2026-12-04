@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
-import type { ReflexRecord } from "../../src/molecules/ReflexMolecule.js";
+import type { ReflexRecord } from "../../../src/types/reflex.js";
 import {
   jevEvaluateAll,
   REFLEX_SELECTION_THRESHOLD,
-} from "../../src/atoms/reflexSelector.js";
+} from "../../../src/infrastructure/jev/reflexSelector.js";
 
 // Mock TypeSafeClient responses
 const mockTypeScafeClientResponse = {

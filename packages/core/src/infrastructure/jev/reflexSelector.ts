@@ -1,6 +1,6 @@
 import { TypeSafeClient, choice, noul } from "@typesafe-ai/sdk";
-import { createLogger } from "../config/logger.js";
-import type { ReflexRecord } from "../molecules/ReflexMolecule.js";
+import { createLogger } from "../../config/logger.js";
+import type { ReflexRecord } from "../../types/reflex.js";
 
 const log = createLogger("ReflexSelector");
 
