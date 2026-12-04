@@ -6,6 +6,7 @@ export type { IPerfTracker, PerfSummary } from "./IPerfTracker.js";
 export type {
   IPendingChainStore,
   PendingChainRequest,
+  PendingState,
 } from "./IPendingChainStore.js";
 
 // ─── Default Strategy Implementations ─────────────────────────
