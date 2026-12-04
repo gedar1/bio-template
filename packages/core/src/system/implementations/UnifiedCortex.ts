@@ -44,6 +44,7 @@ import {
   MAX_PENDING_ATTEMPTS,
   PENDING_DISCARDED_WARNING,
   PENDING_GAVE_UP_WARNING,
+  mentionsAny,
 } from "../../atoms/chainExtraction.js";
 import {
   EXTRACTORS,
@@ -52,6 +53,7 @@ import {
 } from "../../atoms/chainSpec.js";
 import { collectRequirements } from "../../atoms/chainRequirements.js";
 import { extractToolText } from "../../atoms/chainResponse.js";
+import { viewFitsDeclaration } from "../../atoms/chatView.js";
 import type { ChainDefinition } from "../../config/chainSchema.js";
 import { runChain, type ChainPort } from "../chainRunner.js";
 import { DefaultPendingChainStore } from "../strategies/DefaultPendingChainStore.js";
@@ -301,7 +303,7 @@ export class UnifiedCortex extends BaseOrchestrator {
     this.trackInput(cleanText);
     const match = await this.queryReflex(cleanText);
     if (match && match.similarity >= CHAIN_MIN_SIMILARITY) {
-      const chain = this.findChain(match.record.sequence);
+      const chain = this.findChain(match.record.sequence, cleanText);
       if (chain) return this.handleChain(chain, cleanText, streaming);
     }
     if (match?.mode === "hint") {
@@ -512,13 +514,17 @@ export class UnifiedCortex extends BaseOrchestrator {
   }
 
   /** Cadena del perfil que coincide con la secuencia de Jev y cuyas células están permitidas. */
-  private findChain(sequence: string): ChainDefinition | undefined {
+  private findChain(
+    sequence: string,
+    text: string,
+  ): ChainDefinition | undefined {
     const key = sequenceKey(sequence);
     const allowed = this.organisms[0]?.getAllowedCells() ?? [];
     return this.chains.find(
       (chain) =>
         chainSequence(chain) === key &&
-        chain.steps.every((step) => allowed.includes(step.cell)),
+        chain.steps.every((step) => allowed.includes(step.cell)) &&
+        !mentionsAny(text, chain.avoidTerms ?? []),
     );
   }
 
@@ -580,8 +586,28 @@ export class UnifiedCortex extends BaseOrchestrator {
       },
     };
     try {
+      const viewBefore = this._lastView;
       const output = await runChain(chain, values, port);
+      const produced = this._lastView;
+      if (
+        produced !== viewBefore &&
+        produced &&
+        !viewFitsDeclaration(produced, chain.view)
+      ) {
+        this.log.warn(
+          "Vista descartada: su tipo no coincide con el declarado por la cadena",
+          {
+            chain: chain.id,
+            declared: chain.view,
+            produced: produced.type,
+          },
+        );
+        this._lastView = viewBefore;
+      }
+      // Si la cadena dejó una vista nueva y aceptada, la respuesta corta apunta a ella.
+      const producedView = this._lastView !== viewBefore;
       if (chain.respond === "tool") {
+        if (producedView) return chain.done;
         return extractToolText(output) ?? chain.done;
       }
       return chain.done;
