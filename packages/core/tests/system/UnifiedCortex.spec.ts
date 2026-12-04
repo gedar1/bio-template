@@ -8,6 +8,11 @@ import type {
 } from "../../src/system/providers/providerTypes.js";
 import { ProviderError } from "../../src/errors.js";
 import type { IReflexExecutor } from "../../src/system/strategies/IReflexExecutor.js";
+import { DefaultPendingChainStore } from "../../src/system/strategies/DefaultPendingChainStore.js";
+import {
+  PENDING_DISCARDED_WARNING,
+  PENDING_GAVE_UP_WARNING,
+} from "../../src/atoms/chainExtraction.js";
 import type { ChainDefinition } from "../../src/config/chainSchema.js";
 import { BaseOrganisms } from "../../src/organisms/BaseOrganisms.js";
 
@@ -297,5 +302,138 @@ describe("UnifiedCortex coordination", () => {
     await cortex.chat("ejecuta la cadena");
 
     expect(cortex.getHistory().at(-1)?.content).toBe("Cadena completada.");
+  });
+});
+
+describe("cadenas con varios datos", () => {
+  const textAndUrl = chain({
+    requires: [
+      { name: "texto", extractor: "text", ask: "¿Qué texto?" },
+      { name: "url", extractor: "url", ask: "¿Qué URL?" },
+    ],
+    steps: [
+      {
+        cell: "memory",
+        tool: "db_find",
+        args: { texto: "$requires.texto", url: "$requires.url" },
+      },
+    ],
+  });
+
+  it("pide el dato que falta y conserva el que ya tenía", async () => {
+    const cortex = new UnifiedCortex({
+      primaryProvider: "gemini",
+      providers: new Map([["gemini", new MockProvider()]]),
+      singleProvider: true,
+      reflexExecutor: chainReflexExecutor("db_find"),
+      chains: [textAndUrl],
+    });
+    cortex.registerOrganism(new FakeChainOrganism());
+    const executeAction = vi
+      .spyOn(cortex, "executeAction")
+      .mockResolvedValue("ok");
+
+    await cortex.chat("hola");
+    expect(cortex.getHistory().at(-1)?.content).toBe("¿Qué URL?");
+    expect(executeAction).not.toHaveBeenCalled();
+
+    await cortex.chat("https://example.com");
+    expect(executeAction).toHaveBeenCalledWith("db_find", {
+      texto: "hola",
+      url: "https://example.com/",
+    });
+  });
+
+  it("un opcional ausente no se pregunta y llega como undefined", async () => {
+    const optionalChain = chain({
+      requires: [
+        { name: "texto", extractor: "text", ask: "¿Qué texto?" },
+        {
+          name: "url",
+          extractor: "url",
+          ask: "¿Qué URL?",
+          optional: true,
+        },
+      ],
+      steps: [
+        {
+          cell: "memory",
+          tool: "db_find",
+          args: { texto: "$requires.texto", url: "$requires.url" },
+        },
+      ],
+    });
+    const cortex = new UnifiedCortex({
+      primaryProvider: "gemini",
+      providers: new Map([["gemini", new MockProvider()]]),
+      singleProvider: true,
+      reflexExecutor: chainReflexExecutor("db_find"),
+      chains: [optionalChain],
+    });
+    cortex.registerOrganism(new FakeChainOrganism());
+    const executeAction = vi
+      .spyOn(cortex, "executeAction")
+      .mockResolvedValue("ok");
+
+    await cortex.chat("hola");
+
+    expect(executeAction).toHaveBeenCalledWith("db_find", {
+      texto: "hola",
+      url: undefined,
+    });
+  });
+});
+
+describe("consulta pendiente con retry", () => {
+  const retry = "No veo una URL. ¿Puedes repetirla?";
+  const chainWithRetry = (withRetry: boolean) =>
+    chain({
+      requires: [
+        {
+          name: "url",
+          extractor: "url",
+          ask: "¿Qué URL?",
+          ...(withRetry ? { retry } : {}),
+        },
+      ],
+    });
+
+  it("mantiene la consulta pendiente mientras queden intentos", async () => {
+    const pendingChains = new DefaultPendingChainStore();
+    const cortex = new UnifiedCortex({
+      providers: new Map(),
+      reflexExecutor: reflexExecutor(),
+      chains: [chainWithRetry(true)],
+      pendingChains,
+    });
+    pendingChains.set(cortex.getSessionId(), "cadena-prueba", {
+      missing: "url",
+    });
+
+    await cortex.chat("primer intento sin URL");
+    expect(cortex.getHistory().at(-1)?.content).toBe(retry);
+    expect(pendingChains.get(cortex.getSessionId())).toBeTruthy();
+
+    await cortex.chat("segundo intento sin URL");
+    expect(cortex.getHistory().at(-1)?.content).toBe(PENDING_GAVE_UP_WARNING);
+    expect(pendingChains.get(cortex.getSessionId())).toBeFalsy();
+  });
+
+  it("sin retry, descarta la consulta con el aviso general", async () => {
+    const pendingChains = new DefaultPendingChainStore();
+    const cortex = new UnifiedCortex({
+      providers: new Map(),
+      reflexExecutor: reflexExecutor(),
+      chains: [chainWithRetry(false)],
+      pendingChains,
+    });
+    pendingChains.set(cortex.getSessionId(), "cadena-prueba", {
+      missing: "url",
+    });
+
+    await cortex.chat("respuesta sin URL");
+
+    expect(cortex.getHistory().at(-1)?.content).toBe(PENDING_DISCARDED_WARNING);
+    expect(pendingChains.get(cortex.getSessionId())).toBeFalsy();
   });
 });
