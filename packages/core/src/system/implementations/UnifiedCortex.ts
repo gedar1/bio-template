@@ -39,8 +39,16 @@ import {
 import type { ILogger } from "../../config/ILogger.js";
 import type { IUsageMetricsSink } from "../interfaces/IUsageMetricsSink.js";
 import type { ITenantTokenLimitReader } from "../interfaces/ITenantTokenLimitReader.js";
-import { CHAIN_MIN_SIMILARITY, PENDING_DISCARDED_WARNING } from "../../atoms/chainExtraction.js";
-import { EXTRACTORS, chainSequence, sequenceKey } from "../../atoms/chainSpec.js";
+import {
+  CHAIN_MIN_SIMILARITY,
+  PENDING_DISCARDED_WARNING,
+} from "../../atoms/chainExtraction.js";
+import {
+  EXTRACTORS,
+  chainSequence,
+  sequenceKey,
+} from "../../atoms/chainSpec.js";
+import { extractToolText } from "../../atoms/chainResponse.js";
 import type { ChainDefinition } from "../../config/chainSchema.js";
 import { runChain, type ChainPort } from "../chainRunner.js";
 import { DefaultPendingChainStore } from "../strategies/DefaultPendingChainStore.js";
@@ -525,7 +533,10 @@ export class UnifiedCortex extends BaseOrchestrator {
       },
     };
     try {
-      await runChain(chain, values, port);
+      const output = await runChain(chain, values, port);
+      if (chain.respond === "tool") {
+        return extractToolText(output) ?? chain.done;
+      }
       return chain.done;
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
