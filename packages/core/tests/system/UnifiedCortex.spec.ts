@@ -71,6 +71,26 @@ class FakeChainOrganism extends BaseOrganisms {
   override async stimulate(_customType: string): Promise<void> {}
 }
 
+class ViewChainOrganism extends BaseOrganisms {
+  constructor(private readonly result: unknown) {
+    super("Tenant-test", ["memory"]);
+  }
+
+  async process(_intention: unknown): Promise<unknown> {
+    return null;
+  }
+
+  override async stimulate(_customType: string): Promise<void> {}
+
+  override async inspectTools(): Promise<Array<{ name: string }>> {
+    return [{ name: "db_find" }];
+  }
+
+  override async callTool(): Promise<unknown> {
+    return this.result;
+  }
+}
+
 function response(
   text: string,
   toolCalls: LLMResponse["toolCalls"] = [],
@@ -435,5 +455,109 @@ describe("consulta pendiente con retry", () => {
 
     expect(cortex.getHistory().at(-1)?.content).toBe(PENDING_DISCARDED_WARNING);
     expect(pendingChains.get(cortex.getSessionId())).toBeFalsy();
+  });
+});
+
+describe("guarda de cadenas por términos", () => {
+  it("no ejecuta una cadena cuando el mensaje contiene un avoidTerm", async () => {
+    const provider = new FallbackProvider();
+    const cortex = new UnifiedCortex({
+      primaryProvider: "claude",
+      providers: new Map([["claude", provider]]),
+      singleProvider: true,
+      reflexExecutor: chainReflexExecutor("db_find"),
+      chains: [chain({ avoidTerms: ["bloqueado"] })],
+    });
+    cortex.registerOrganism(new FakeChainOrganism());
+    const executeAction = vi.spyOn(cortex, "executeAction");
+
+    await cortex.chat("hola bloqueado");
+
+    expect(executeAction).not.toHaveBeenCalled();
+    expect(cortex.getHistory().at(-1)?.content).toBe("fallback");
+  });
+
+  it("ejecuta la cadena cuando el mensaje no contiene los avoidTerms", async () => {
+    const provider = new MockProvider();
+    const cortex = new UnifiedCortex({
+      primaryProvider: "gemini",
+      providers: new Map([["gemini", provider]]),
+      singleProvider: true,
+      reflexExecutor: chainReflexExecutor("db_find"),
+      chains: [chain({ avoidTerms: ["bloqueado"] })],
+    });
+    cortex.registerOrganism(new FakeChainOrganism());
+    const executeAction = vi
+      .spyOn(cortex, "executeAction")
+      .mockResolvedValue("ok");
+
+    await cortex.chat("hola");
+
+    expect(executeAction).toHaveBeenCalledWith("db_find", {});
+    expect(provider.completeCalls).toBe(0);
+  });
+});
+
+describe("vistas de cadenas", () => {
+  const card = {
+    type: "card" as const,
+    titleKey: "chat.test",
+    params: {},
+    items: [{ key: "total", format: "cents" as const, value: 100 }],
+  };
+
+  function viewResult(view: unknown) {
+    return {
+      content: [{ type: "text", text: "texto herramienta" }],
+      structuredContent: { view },
+    };
+  }
+
+  it("expone la vista producida y responde con done cuando coincide", async () => {
+    const cortex = new UnifiedCortex({
+      primaryProvider: "gemini",
+      providers: new Map([["gemini", new MockProvider()]]),
+      singleProvider: true,
+      reflexExecutor: chainReflexExecutor("db_find"),
+      chains: [chain({ respond: "tool", view: "card", done: "Vista lista." })],
+    });
+    cortex.registerOrganism(new ViewChainOrganism(viewResult(card)));
+
+    await cortex.chat("ejecuta la cadena");
+
+    expect(cortex.currentView()).toEqual(card);
+    expect(cortex.getHistory().at(-1)?.content).toBe("Vista lista.");
+  });
+
+  it("descarta una vista que no coincide con el tipo declarado", async () => {
+    const cortex = new UnifiedCortex({
+      primaryProvider: "gemini",
+      providers: new Map([["gemini", new MockProvider()]]),
+      singleProvider: true,
+      reflexExecutor: chainReflexExecutor("db_find"),
+      chains: [chain({ respond: "tool", view: "table", done: "Vista lista." })],
+    });
+    cortex.registerOrganism(new ViewChainOrganism(viewResult(card)));
+
+    await cortex.chat("ejecuta la cadena");
+
+    expect(cortex.currentView()).toBeNull();
+    expect(cortex.getHistory().at(-1)?.content).toBe("texto herramienta");
+  });
+
+  it("acepta cualquier vista si la cadena no declara tipo", async () => {
+    const cortex = new UnifiedCortex({
+      primaryProvider: "gemini",
+      providers: new Map([["gemini", new MockProvider()]]),
+      singleProvider: true,
+      reflexExecutor: chainReflexExecutor("db_find"),
+      chains: [chain({ respond: "tool", done: "Vista lista." })],
+    });
+    cortex.registerOrganism(new ViewChainOrganism(viewResult(card)));
+
+    await cortex.chat("ejecuta la cadena");
+
+    expect(cortex.currentView()).toEqual(card);
+    expect(cortex.getHistory().at(-1)?.content).toBe("Vista lista.");
   });
 });

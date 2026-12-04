@@ -65,6 +65,16 @@ export const ChainDefinitionSchema = z
     requires: z.array(ChainRequirementSchema).max(3).default([]),
     steps: z.array(ChainStepSchema).min(1),
     setup: z.array(z.string().min(1)).default([]),
+    /**
+     * Tipo de vista que la cadena declara. Si la herramienta produce otro tipo, la vista se descarta.
+     * Sin declarar, cualquier vista de herramienta sirve.
+     */
+    view: z.enum(["table", "card", "alert"]).optional(),
+    /**
+     * Términos que anulan la cadena. Si el mensaje los menciona, la pregunta va al modelo.
+     * Sirve para preguntas con filtro (un estado), que la cadena no puede resolver sin el dato.
+     */
+    avoidTerms: z.array(z.string().min(1)).optional(),
     /** Respuesta al usuario cuando la cadena termina bien. */
     done: z.string().min(1).default("Cadena completada."),
   })

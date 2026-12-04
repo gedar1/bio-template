@@ -107,3 +107,25 @@ describe("ChainDefinitionSchema requires", () => {
     expect(result.success).toBe(false);
   });
 });
+
+describe("ChainDefinitionSchema guardas y vistas", () => {
+  it("acepta avoidTerms y un tipo de vista", () => {
+    const result = ChainDefinitionSchema.parse({
+      ...chainWith([]),
+      avoidTerms: ["aprobad", "pendient"],
+      view: "card",
+    });
+
+    expect(result.avoidTerms).toEqual(["aprobad", "pendient"]);
+    expect(result.view).toBe("card");
+  });
+
+  it("rechaza un tipo de vista desconocido", () => {
+    const result = ChainDefinitionSchema.safeParse({
+      ...chainWith([]),
+      view: "chart",
+    });
+
+    expect(result.success).toBe(false);
+  });
+});

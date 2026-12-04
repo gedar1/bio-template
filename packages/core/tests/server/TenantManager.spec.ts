@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsManager } from "../../src/server/SettingsManager.js";
 import { TenantManager } from "../../src/server/TenantManager.js";
 import { UnifiedCortex } from "../../src/system/implementations/UnifiedCortex.js";
+import type { ChatView } from "../../src/atoms/chatView.js";
 import type { TemplateStateStore } from "../../src/server/TemplateStateStore.js";
 
 const templateState = {
@@ -75,6 +76,30 @@ describe("TenantManager platform wiring", () => {
     releaseFirst();
     await Promise.all([first, second]);
     expect(entered).toEqual(["first", "second"]);
+  });
+
+  it("devuelve texto y vista en chatWithView", async () => {
+    vi.spyOn(UnifiedCortex.prototype, "init").mockResolvedValue(undefined);
+    const manager = new TenantManager({ maxTenants: 2 });
+    const tenant = await manager.getTenant("tenant-a", "dev");
+    vi.spyOn(tenant.cortex, "chat").mockImplementation(async () => {
+      tenant.cortex.addHistoryMessage(tenant.cortex.getSessionId(), {
+        role: "assistant",
+        content: "respuesta",
+        timestamp: Date.now(),
+      });
+    });
+    const view: ChatView = {
+      type: "card",
+      titleKey: "chat.test",
+      params: {},
+      items: [{ key: "total", format: "cents", value: 100 }],
+    };
+    vi.spyOn(tenant.cortex, "currentView").mockReturnValue(view);
+
+    const result = await manager.chatWithView("tenant-a", "hola");
+
+    expect(result).toEqual({ text: "respuesta", view });
   });
 });
 

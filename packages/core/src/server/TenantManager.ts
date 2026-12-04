@@ -19,6 +19,7 @@ import { getModuleDir, resolveDataPath } from "../atoms/paths.js";
 import type { TenantRegistryService } from "./services/TenantRegistryService.js";
 import type { IUsageMetricsSink } from "../system/interfaces/IUsageMetricsSink.js";
 import type { CircuitState } from "../infrastructure/CircuitBreaker.js";
+import type { ChatView } from "../atoms/chatView.js";
 
 const __dirname = getModuleDir(import.meta.url);
 
@@ -82,6 +83,12 @@ export interface TenantInfo {
   needsReload: boolean;
   /** Organismo que controla la célula del tenant */
   organism?: TenantOrganism;
+}
+
+/** Respuesta de un turno del chat: el texto y la última vista de datos de la sesión. */
+export interface ChatResult {
+  text: string;
+  view: ChatView | null;
 }
 
 /**
@@ -172,7 +179,6 @@ export class TenantManager {
       chains: composedProfiles[profile]?.chains ?? [],
     });
 
-
     const organism = new TenantOrganism(tenantId, allowedCells);
     cortex.registerOrganism(organism);
     await cortex.init();
@@ -256,6 +262,13 @@ export class TenantManager {
    * Envía un mensaje al Cortex de un tenant.
    */
   async chat(tenantId: string, message: string): Promise<string> {
+    return (await this.chatWithView(tenantId, message)).text;
+  }
+
+  /**
+   * Igual que chat, pero devuelve también la última vista de datos de la sesión.
+   */
+  async chatWithView(tenantId: string, message: string): Promise<ChatResult> {
     const release = await this.acquireTenant(tenantId);
     try {
       const tenant = await this.getTenant(tenantId);
@@ -267,7 +280,10 @@ export class TenantManager {
         .slice(beforeSize)
         .filter((entry) => entry.role === "assistant")
         .pop();
-      return assistantMsg?.content || "Sin respuesta";
+      return {
+        text: assistantMsg?.content || "Sin respuesta",
+        view: tenant.cortex.currentView(),
+      };
     } finally {
       release();
     }
