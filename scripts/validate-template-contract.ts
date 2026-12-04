@@ -21,7 +21,7 @@ export interface TemplateContractResult {
   checkedPaths: string[];
 }
 
-const REQUIRED_FILES = [
+const COMMON_REQUIRED_FILES = [
   "package.json",
   "tsconfig.json",
   "tsconfig.base.json",
@@ -33,16 +33,29 @@ const REQUIRED_FILES = [
   "packages/core/tsconfig.json",
   "packages/core/src/config/registry.json",
   "packages/core/src/config/domain-registry.json",
-  "packages/core/src/config/domain-profile.ts",
-  "packages/core/src/config/domain-agent.md",
   "packages/core/src/config/profileRegistry.ts",
-  "packages/core/src/molecules/ExampleMolecule.ts",
   "packages/core/src/config/applicationComposition.ts",
   "packages/core/src/application-cell.ts",
   "scripts/validate-template-contract.ts",
   ".kiro/hooks/validate-template-contract.kiro.hook",
   ".kiro/hooks/update-docs-on-task.kiro.hook",
 ] as const;
+
+const EXAMPLE_LAYOUT_FILES = [
+  "packages/core/src/config/domain-profile.ts",
+  "packages/core/src/config/domain-agent.md",
+  "packages/core/src/molecules/ExampleMolecule.ts",
+] as const;
+
+const EXAMPLE_LAYOUT_MARKER = "packages/core/src/molecules/ExampleMolecule.ts";
+
+type DomainLayout = "example" | "composition";
+
+function resolveDomainLayout(root: string): DomainLayout {
+  return existsSync(join(root, EXAMPLE_LAYOUT_MARKER))
+    ? "example"
+    : "composition";
+}
 
 const REQUIRED_DIRECTORIES = [
   "packages/core/src/atoms",
@@ -116,7 +129,12 @@ function checkRequiredFiles(
   issues: TemplateContractIssue[],
   checkedPaths: string[],
 ): void {
-  for (const relativePath of REQUIRED_FILES) {
+  const requiredFiles: readonly string[] =
+    resolveDomainLayout(root) === "example"
+      ? [...COMMON_REQUIRED_FILES, ...EXAMPLE_LAYOUT_FILES]
+      : COMMON_REQUIRED_FILES;
+
+  for (const relativePath of requiredFiles) {
     checkedPaths.push(relativePath);
     const absolutePath = join(root, relativePath);
     if (!existsSync(absolutePath)) {
@@ -302,16 +320,29 @@ function checkDomainConfiguration(
   root: string,
   issues: TemplateContractIssue[],
 ): void {
-  const requirements: Array<[string, string[]]> = [
-    [
-      "packages/core/src/config/domain-profile.ts",
-      ["allowedCells", "agentFile"],
-    ],
-    [
-      "packages/core/src/molecules/ExampleMolecule.ts",
-      ["IMolecule", "initialize", "dispose"],
-    ],
-  ];
+  const requirements: Array<[string, string[]]> =
+    resolveDomainLayout(root) === "example"
+      ? [
+          [
+            "packages/core/src/config/domain-profile.ts",
+            ["allowedCells", "agentFile"],
+          ],
+          [
+            "packages/core/src/molecules/ExampleMolecule.ts",
+            ["IMolecule", "initialize", "dispose"],
+          ],
+        ]
+      : [
+          [
+            "packages/core/src/config/applicationComposition.ts",
+            ["createApplicationComposition"],
+          ],
+          [
+            "packages/core/src/application-cell.ts",
+            ["createApplicationComposition", "runCellServer"],
+          ],
+        ];
+
   for (const [relativePath, requiredTokens] of requirements) {
     let contents: string;
     try {
