@@ -5,13 +5,16 @@ import type { ReflexRecord } from "../molecules/ReflexMolecule.js";
 const log = createLogger("ReflexSelector");
 
 /**
- * Confianza mínima del primer paso de Jev para formar una cadena.
+ * Confianza mínima de cada paso de Jev para formar una cadena.
  * Es una guardia, no un umbral de reflex: sin ella se formarían cadenas con confianza baja.
  */
 export const REFLEX_SELECTION_THRESHOLD = 0.7;
 
+/** Opción que indica que ninguna herramienta del catálogo resuelve la intención. */
+export const NO_STEP = "ninguno";
+
 /** Opción de next_step que indica que la tarea termina con el primer paso. */
-export const NO_NEXT_STEP = "ninguno";
+export const NO_NEXT_STEP = NO_STEP;
 
 export interface ReflexSelection {
   readonly record: ReflexRecord;
@@ -58,12 +61,16 @@ export async function jevEvaluateAll(
   }
 
   try {
+    const firstCriteria: Record<string, string> = {
+      ...toolsData,
+      [NO_STEP]: "Ninguna herramienta del catálogo resuelve la intención",
+    };
     const first = await client.systemOne({
       state: message,
       questions: {
         reflexes_anatomic: choice(
           "¿Cuál es el PRIMER paso para resolver la intención del usuario?",
-          toolsData,
+          firstCriteria,
         ),
         is_multi_step: noul(
           "¿Requiere múltiples pasos para resolver la intención?",
@@ -83,6 +90,11 @@ export async function jevEvaluateAll(
       { primaryStep, primaryConfidence, isMultiStep },
       "Jev primer paso",
     );
+
+    if (primaryStep === NO_STEP) {
+      log.debug("Jev no encontró una herramienta para la intención");
+      return null;
+    }
 
     if (primaryConfidence < REFLEX_SELECTION_THRESHOLD) {
       log.debug(
@@ -140,6 +152,7 @@ export async function jevEvaluateAll(
         executionChain,
         primaryConfidence,
         nextConfidence,
+        confidence: Math.min(primaryConfidence, nextConfidence),
         isMultiStep,
         source: "jev",
       },
@@ -148,7 +161,7 @@ export async function jevEvaluateAll(
 
     return {
       record,
-      confidence: primaryConfidence,
+      confidence: Math.min(primaryConfidence, nextConfidence),
       source: "jev",
     };
   } catch (error: unknown) {
