@@ -12,7 +12,7 @@ vi.mock("@typesafe-ai/sdk", () => ({
   noul: () => ({}),
 }));
 
-import { jevEvaluateAll } from "../../src/atoms/reflexSelector.js";
+import { jevEvaluateAll } from "../../../src/infrastructure/jev/reflexSelector.js";
 
 describe("decisiones de jevEvaluateAll", () => {
   beforeEach(() => {

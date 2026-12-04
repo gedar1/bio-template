@@ -26,6 +26,7 @@ import * as dotenv from "dotenv";
 import { fileURLToPath } from "node:url";
 import { createLogger } from "../config/logger.js";
 import { TenantManager, type TenantManagerDeps } from "./TenantManager.js";
+import { registerApplicationProfiles } from "../config/applicationProfiles.js";
 
 dotenv.config();
 
@@ -319,6 +320,7 @@ export async function startMCPHttpServer(
   deps: TenantManagerDeps = {},
 ): Promise<void> {
   // MCP standalone has no platform registry or metrics unless explicitly injected.
+  registerApplicationProfiles();
   const tenantManager = new TenantManager(deps);
   const transports = new Map<string, StreamableHTTPServerTransport>();
 

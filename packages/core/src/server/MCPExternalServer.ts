@@ -25,6 +25,7 @@ import * as dotenv from "dotenv";
 import { fileURLToPath } from "node:url";
 import { BaseOrganisms } from "../organisms/BaseOrganisms.js";
 import { createLogger } from "../config/logger.js";
+import { registerApplicationProfiles } from "../config/applicationProfiles.js";
 import { TenantManager, type TenantManagerDeps } from "./TenantManager.js";
 
 dotenv.config();
@@ -53,6 +54,7 @@ export class MCPExternalServer {
       name: "biocore",
       version: "1.0.0",
     });
+    registerApplicationProfiles();
     // MCP standalone has no platform registry or metrics unless explicitly injected.
     this.tenantManager = new TenantManager(deps);
     this.registerTools();

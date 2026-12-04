@@ -1,8 +1,5 @@
 import { ValidationError } from "../errors.js";
-import type {
-  JSONSchemaObject,
-  LLMTool,
-} from "../system/providers/providerTypes.js";
+import type { JSONSchemaObject, LLMTool } from "../types/llm.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

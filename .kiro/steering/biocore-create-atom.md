@@ -10,10 +10,10 @@ Un atom es una función pequeña y determinista para una transformación reutili
 
 1. Define el nombre verbal en camelCase y crea `packages/core/src/atoms/<nombre>.ts` (en un paquete de dominio, usa el directorio de atoms de ese paquete solo si la capacidad es específica del dominio).
 2. Escribe una función exportada con entradas y salida explícitas. Mantén la misma entrada para la misma salida, sin leer entorno, reloj, archivos, red, BD ni estado global.
-3. No importes desde `molecules`, `cells`, `organisms`, `server` o `system`. Si la función necesita IO o una dependencia viva, no es un atom: extrae un atom puro y deja la integración a una molecule o strategy.
+3. No importes desde `molecules`, `cells`, `organisms`, `server`, `system` ni `infrastructure`. Si la función necesita IO o una dependencia viva, no es un atom: extrae un atom puro y deja la integración en `infrastructure/` (por ejemplo `infrastructure/jev/`), una molecule o una strategy.
 4. Exporta el atom desde `packages/core/src/atoms/index.ts` cuando deba ser consumido por otras capas. No modifiques un barrel sin comprobar sus exports existentes.
 5. Añade JSDoc con el contrato, casos límite y un ejemplo cuando la función tenga una semántica no obvia.
-6. Crea `packages/core/tests/atoms/<nombre>.spec.ts`. No hay un archivo de pruebas compartido para atoms: usa `tests/atoms/reflexSelector-execution-chain.spec.ts` como referencia de estilo. Prueba resultado normal, entradas límite y que la función no dependa de orden o estado previo.
+6. Crea `packages/core/tests/atoms/<nombre>.spec.ts`. No hay un archivo de pruebas compartido para atoms: usa `tests/atoms/chainGuard.spec.ts` como referencia de estilo. Prueba resultado normal, entradas límite y que la función no dependa de orden o estado previo.
 
 ## Integración y comprobación
 

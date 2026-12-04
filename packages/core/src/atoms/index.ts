@@ -1,5 +1,6 @@
 /**
- * Barrel export de todos los átomos (funciones puras).
+ * Barrel export de átomos (funciones puras).
+ * Los adaptadores con I/O o clientes externos viven en `infrastructure/`.
  */
 export { cleanSchemaForLLM, deduplicateTools } from "./schema.js";
 export {
@@ -7,24 +8,9 @@ export {
   formatToolsForGemini,
   formatToolsForOpenAI,
 } from "./toolFormat.js";
-export { chooseModel } from "./modelSelection.js";
 export { resolveTools, resolveAllTools } from "./registry.js";
 export type { CellTypeDefinition } from "./registry.js";
-export type {
-  JSONSchemaObject,
-  LLMTool,
-} from "../system/providers/providerTypes.js";
+export type { JSONSchemaObject, LLMTool } from "../types/llm.js";
 export { normalizeSequence } from "./sequence.js";
 export { summarizeToolResult } from "./toolResultFormatter.js";
 export { getModuleDir, getProjectRoot } from "./paths.js";
-export { preCellRoute } from "./cellRouter.js";
-export type { CellRouteResult, RouterHistoryEntry } from "./cellRouter.js";
-export {
-  checkExecutionSafety,
-  isGuardedTool,
-  getToolRiskLevel,
-} from "./executionGuardrail.js";
-export type { GuardrailResult } from "./executionGuardrail.js";
-export { jevEvaluateAll } from "./reflexSelector.js";
-export type { ReflexSelection } from "./reflexSelector.js";
-export { REFLEX_SELECTION_THRESHOLD } from "./reflexSelector.js";

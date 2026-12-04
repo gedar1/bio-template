@@ -14,8 +14,8 @@ import {
   ToolExecutionError,
   ValidationError,
 } from "../../errors.js";
-import { preCellRoute } from "../../atoms/cellRouter.js";
-import type { RouterHistoryEntry } from "../../atoms/cellRouter.js";
+import { preCellRoute } from "../../infrastructure/jev/cellRouter.js";
+import type { RouterHistoryEntry } from "../../infrastructure/jev/cellRouter.js";
 import {
   DEFAULT_LLM_PROVIDER_CONFIG,
   LLMProviderNameSchema,

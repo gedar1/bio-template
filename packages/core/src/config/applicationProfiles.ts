@@ -1,5 +1,5 @@
 import { DOMAIN_PROFILE_ID, domainProfile } from "./domain-profile.js";
-import { registerDomainProfile } from "./profileRegistry.js";
+import { registerDomainProfile, setDefaultProfile } from "./profileRegistry.js";
 
 /**
  * Registra los perfiles de la aplicación antes de crear sesiones.
@@ -7,4 +7,5 @@ import { registerDomainProfile } from "./profileRegistry.js";
  */
 export function registerApplicationProfiles(): void {
   registerDomainProfile(DOMAIN_PROFILE_ID, domainProfile);
+  setDefaultProfile(DOMAIN_PROFILE_ID);
 }

@@ -1,6 +1,5 @@
 /**
- * Átomo de pre-routing de célula usando TypeSafe AI (Jev).
- * Función pura — sin estado, sin efectos secundarios.
+ * Adaptador de infraestructura de pre-routing de célula usando TypeSafe AI (Jev).
  *
  * Evalúa el mensaje del usuario (con contexto de historial) y decide qué tipo
  * de célula activar ANTES de entrar al loop LLM. Esto elimina el turno de
@@ -15,7 +14,7 @@
  */
 
 import { TypeSafeClient, choice, score, noul } from "@typesafe-ai/sdk";
-import { createLogger } from "../config/logger.js";
+import { createLogger } from "../../config/logger.js";
 
 const log = createLogger("CellRouter");
 

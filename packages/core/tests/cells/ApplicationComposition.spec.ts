@@ -17,6 +17,7 @@ import {
   getAvailableProfiles,
   getDefaultProfile,
 } from "../../src/config/profileRegistry.js";
+import { registerApplicationProfiles } from "../../src/config/applicationProfiles.js";
 
 const DomainRecordSchema = z.object({
   id: z.number(),
@@ -129,6 +130,7 @@ describe("createApplicationComposition", () => {
     expect(() => molecule.list(undefined, 50, "fixture-tenant")).toThrow();
   });
   it("alinea la cell example con sus tools y registra sus handlers", async () => {
+    registerApplicationProfiles();
     const composition = createApplicationComposition();
     const exampleEntry = composition.registry.cells.find(
       (entry) => entry.type === "example",

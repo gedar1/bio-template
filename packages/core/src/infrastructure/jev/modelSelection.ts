@@ -17,7 +17,7 @@
  */
 
 import { TypeSafeClient, choice, noul } from "@typesafe-ai/sdk";
-import { createLogger } from "../config/logger.js";
+import { createLogger } from "../../config/logger.js";
 
 const log = createLogger("ModelSelection");
 
