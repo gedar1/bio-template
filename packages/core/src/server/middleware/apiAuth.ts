@@ -17,25 +17,28 @@ const log = createLogger("ApiAuth");
  * - OPTIONS (preflight CORS)
  */
 
-/** Lee el secret de la variable de entorno al inicio */
-const API_SECRET = process.env.API_SECRET || "";
+/** Lee el secret de la variable de entorno en cada llamada. */
+function apiSecret(): string {
+  return process.env.API_SECRET || "";
+}
 
 /**
  * Verifica si la autenticación está habilitada.
  * Si API_SECRET no está configurado, todo pasa (modo desarrollo).
  */
 export function isAuthEnabled(): boolean {
-  return API_SECRET.length > 0;
+  return apiSecret().length > 0;
 }
 
 /** true si el header Authorization trae exactamente el API_SECRET del despliegue */
 export function isApiSecretRequest(authHeader: string | undefined): boolean {
-  if (!API_SECRET || !authHeader) return false;
+  const secret = apiSecret();
+  if (!secret || !authHeader) return false;
   const parts = authHeader.split(" ");
   return (
     parts.length === 2 &&
     parts[0].toLowerCase() === "bearer" &&
-    timingSafeEqual(parts[1], API_SECRET)
+    timingSafeEqual(parts[1], secret)
   );
 }
 
@@ -51,8 +54,9 @@ export function checkAuth(
   req: IncomingMessage,
   verifyToken?: (authHeader: string, path: string) => TokenDecision,
 ): { error: string; status: number } | null {
+  const secret = apiSecret();
   // Si no hay secret configurado, auth deshabilitada (modo desarrollo)
-  if (!API_SECRET) {
+  if (!secret) {
     return null;
   }
 
@@ -87,7 +91,7 @@ export function checkAuth(
   if (authHeader) {
     const parts = authHeader.split(" ");
     if (parts.length === 2 && parts[0].toLowerCase() === "bearer") {
-      if (timingSafeEqual(parts[1], API_SECRET)) {
+      if (timingSafeEqual(parts[1], secret)) {
         return null; // Autenticado
       }
     }
@@ -114,7 +118,7 @@ export function checkAuth(
   if (queryIdx !== -1) {
     const params = new URLSearchParams(url.slice(queryIdx + 1));
     const apiKey = params.get("apiKey");
-    if (apiKey && timingSafeEqual(apiKey, API_SECRET)) {
+    if (apiKey && timingSafeEqual(apiKey, secret)) {
       return null; // Autenticado
     }
   }

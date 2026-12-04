@@ -1,4 +1,9 @@
-import { getDefaultProfile } from "../config/profileRegistry.js";
+import {
+  getDefaultProfile,
+  getAvailableProfiles,
+} from "../config/profileRegistry.js";
+import { registerApplicationProfiles } from "../config/applicationProfiles.js";
+import { openApiProblem, tenantProfileProblem } from "../atoms/startupGuard.js";
 import {
   initTelemetry,
   createLogger,
@@ -52,6 +57,27 @@ const log = createLogger("ProductionServer");
  */
 async function main() {
   log.info("Iniciando BioCore en modo producción");
+
+  registerApplicationProfiles();
+
+  const startupProblem = openApiProblem({
+    deploymentMode: getDeploymentMode(),
+    authEnabled: isAuthEnabled(),
+    allowOpenApi: process.env.ALLOW_OPEN_API === "true",
+  });
+  if (startupProblem) {
+    log.error(startupProblem);
+    process.exit(1);
+  }
+
+  const profileProblem = tenantProfileProblem(
+    process.env.TENANT_PROFILE,
+    Object.keys(getAvailableProfiles()),
+  );
+  if (profileProblem) {
+    log.error(profileProblem);
+    process.exit(1);
+  }
 
   // 1. Registry compuesto: core + extensión declarativa del dominio.
   const composedRegistry = loadApplicationRegistry();
