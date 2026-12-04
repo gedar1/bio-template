@@ -13,7 +13,6 @@
  * Limitaciones deliberadas de esta versión:
  *   - `requires` admite hasta 3 datos. Se piden en orden; un dato `optional` que no llega
  *     se omite sin preguntar, y el paso se ejecuta sin ese argumento.
- *   - `setup` se ejecuta en la célula `memory` antes del primer paso.
  */
 
 import { z } from "zod";
@@ -64,7 +63,11 @@ export const ChainDefinitionSchema = z
     description: z.string().min(1),
     requires: z.array(ChainRequirementSchema).max(3).default([]),
     steps: z.array(ChainStepSchema).min(1),
-    setup: z.array(z.string().min(1)).default([]),
+    /**
+     * @deprecated El DDL ya no se ejecuta en runtime. Se conserva solo para que
+     * una configuración antigua con sentencias falle con un mensaje claro.
+     */
+    setup: z.array(z.string().min(1)).optional(),
     /**
      * Tipo de vista que la cadena declara. Si la herramienta produce otro tipo, la vista se descarta.
      * Sin declarar, cualquier vista de herramienta sirve.
@@ -79,6 +82,14 @@ export const ChainDefinitionSchema = z
     done: z.string().min(1).default("Cadena completada."),
   })
   .superRefine((chain, ctx) => {
+    if (chain.setup && chain.setup.length > 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message:
+          "setup ya no se ejecuta en runtime; mueve el DDL al aprovisionamiento del tenant",
+        path: ["setup"],
+      });
+    }
     const names = chain.requires.map((requirement) => requirement.name);
     if (new Set(names).size !== names.length) {
       ctx.addIssue({

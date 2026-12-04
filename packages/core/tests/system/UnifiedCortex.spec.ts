@@ -53,7 +53,6 @@ function chain(overrides: Partial<ChainDefinition> = {}): ChainDefinition {
     description: "Cadena de prueba",
     requires: [],
     steps: [{ cell: "memory", tool: "db_find", args: {} }],
-    setup: [],
     done: "Cadena completada.",
     ...overrides,
   };

@@ -7,7 +7,6 @@ function chain(respond?: string): Record<string, unknown> {
     description: "Cadena de prueba",
     requires: [],
     steps: [{ cell: "memory", tool: "db_find", args: {} }],
-    setup: [],
     done: "Listo.",
     ...(respond !== undefined ? { respond } : {}),
   };
@@ -36,7 +35,6 @@ function chainWith(
     description: "Cadena de prueba",
     requires,
     steps: [{ cell: "memory", tool: "db_find", args }],
-    setup: [],
     done: "Listo.",
   };
 }
@@ -93,6 +91,15 @@ describe("ChainDefinitionSchema requires", () => {
         { name: "url", extractor: "text", ask: "¿Otra?" },
       ]),
     );
+
+    expect(result.success).toBe(false);
+  });
+
+  it("rechaza un setup no vacío porque el DDL ya no se ejecuta", () => {
+    const result = ChainDefinitionSchema.safeParse({
+      ...chainWith([]),
+      setup: ["CREATE TABLE IF NOT EXISTS ejemplo (id INTEGER)"],
+    });
 
     expect(result.success).toBe(false);
   });

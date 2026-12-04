@@ -580,10 +580,6 @@ export class UnifiedCortex extends BaseOrchestrator {
         });
       },
       callTool: (name, args) => this.executeAction(name, args),
-      runSetup: async (sql) => {
-        // DDL de infraestructura: va directo al organismo para que no quede como paso del reflex.
-        await this.organisms[0].callTool("db_query", { sql });
-      },
     };
     try {
       const viewBefore = this._lastView;
