@@ -14,8 +14,8 @@ import {
   ToolExecutionError,
   ValidationError,
 } from "../../errors.js";
-import { preCellRoute } from "../../atoms/cellRouter.js";
-import type { RouterHistoryEntry } from "../../atoms/cellRouter.js";
+import { preCellRoute } from "../../infrastructure/jev/cellRouter.js";
+import type { RouterHistoryEntry } from "../../infrastructure/jev/cellRouter.js";
 import {
   DEFAULT_LLM_PROVIDER_CONFIG,
   LLMProviderNameSchema,
@@ -39,8 +39,21 @@ import {
 import type { ILogger } from "../../config/ILogger.js";
 import type { IUsageMetricsSink } from "../interfaces/IUsageMetricsSink.js";
 import type { ITenantTokenLimitReader } from "../interfaces/ITenantTokenLimitReader.js";
-import { CHAIN_MIN_SIMILARITY, PENDING_DISCARDED_WARNING } from "../../atoms/chainExtraction.js";
-import { EXTRACTORS, chainSequence, sequenceKey } from "../../atoms/chainSpec.js";
+import {
+  CHAIN_MIN_SIMILARITY,
+  MAX_PENDING_ATTEMPTS,
+  PENDING_DISCARDED_WARNING,
+  PENDING_GAVE_UP_WARNING,
+  mentionsAny,
+} from "../../atoms/chainExtraction.js";
+import {
+  EXTRACTORS,
+  chainSequence,
+  sequenceKey,
+} from "../../atoms/chainSpec.js";
+import { collectRequirements } from "../../atoms/chainRequirements.js";
+import { extractToolText } from "../../atoms/chainResponse.js";
+import { viewFitsDeclaration } from "../../atoms/chatView.js";
 import type { ChainDefinition } from "../../config/chainSchema.js";
 import { runChain, type ChainPort } from "../chainRunner.js";
 import { DefaultPendingChainStore } from "../strategies/DefaultPendingChainStore.js";
@@ -245,21 +258,52 @@ export class UnifiedCortex extends BaseOrchestrator {
       this.pendingChains.clear(sessionId);
       this.addUserMessage(cleanText);
       const chain = this.chains.find((c) => c.id === pending.chainId);
-      const requirement = chain?.requires[0];
-      const value = requirement
-        ? EXTRACTORS[requirement.extractor](cleanText)
-        : null;
-      const reply =
-        chain && requirement && value !== null
-          ? await this.runChainSteps(chain, { [requirement.name]: value })
-          : PENDING_DISCARDED_WARNING;
-      return this.replyAssistant(reply, streaming);
+      if (!chain) {
+        return this.replyAssistant(PENDING_DISCARDED_WARNING, streaming);
+      }
+      const result = collectRequirements(
+        chain.requires,
+        pending.values,
+        (requirement) => EXTRACTORS[requirement.extractor](cleanText),
+      );
+      if (result.status === "complete") {
+        return this.replyAssistant(
+          await this.runChainSteps(chain, result.values),
+          streaming,
+        );
+      }
+      // La respuesta sirvió para el dato anterior y ahora falta otro: se pregunta por él.
+      const asked = pending.missing ?? result.requirement.name;
+      if (result.requirement.name !== asked) {
+        this.pendingChains.set(sessionId, chain.id, {
+          values: result.values,
+          missing: result.requirement.name,
+          attempts: 0,
+        });
+        return this.replyAssistant(result.requirement.ask, streaming);
+      }
+      // La respuesta no sirvió para el dato que se pidió. Con `retry`, se vuelve a preguntar
+      // hasta MAX_PENDING_ATTEMPTS respuestas fallidas; sin él, la consulta se descarta.
+      const { retry } = result.requirement;
+      if (!retry) {
+        return this.replyAssistant(PENDING_DISCARDED_WARNING, streaming);
+      }
+      const attempts = pending.attempts + 1;
+      if (attempts >= MAX_PENDING_ATTEMPTS) {
+        return this.replyAssistant(PENDING_GAVE_UP_WARNING, streaming);
+      }
+      this.pendingChains.set(sessionId, chain.id, {
+        values: result.values,
+        missing: result.requirement.name,
+        attempts,
+      });
+      return this.replyAssistant(retry, streaming);
     }
 
     this.trackInput(cleanText);
     const match = await this.queryReflex(cleanText);
     if (match && match.similarity >= CHAIN_MIN_SIMILARITY) {
-      const chain = this.findChain(match.record.sequence);
+      const chain = this.findChain(match.record.sequence, cleanText);
       if (chain) return this.handleChain(chain, cleanText, streaming);
     }
     if (match?.mode === "hint") {
@@ -470,13 +514,17 @@ export class UnifiedCortex extends BaseOrchestrator {
   }
 
   /** Cadena del perfil que coincide con la secuencia de Jev y cuyas células están permitidas. */
-  private findChain(sequence: string): ChainDefinition | undefined {
+  private findChain(
+    sequence: string,
+    text: string,
+  ): ChainDefinition | undefined {
     const key = sequenceKey(sequence);
     const allowed = this.organisms[0]?.getAllowedCells() ?? [];
     return this.chains.find(
       (chain) =>
         chainSequence(chain) === key &&
-        chain.steps.every((step) => allowed.includes(step.cell)),
+        chain.steps.every((step) => allowed.includes(step.cell)) &&
+        !mentionsAny(text, chain.avoidTerms ?? []),
     );
   }
 
@@ -487,28 +535,41 @@ export class UnifiedCortex extends BaseOrchestrator {
     streaming: boolean,
   ): Promise<string> {
     this.addUserMessage(text);
-    const requirement = chain.requires[0];
-    if (!requirement) {
+    return this.advanceChain(chain, text, {}, 0, streaming);
+  }
+
+  /**
+   * Reúne los datos de la cadena a partir del texto. Si ya están todos, ejecuta los pasos.
+   * Si falta uno, lo deja pendiente y pregunta por él.
+   */
+  private async advanceChain(
+    chain: ChainDefinition,
+    text: string,
+    known: Readonly<Record<string, string | undefined>>,
+    attempts: number,
+    streaming: boolean,
+  ): Promise<string> {
+    const result = collectRequirements(chain.requires, known, (requirement) =>
+      EXTRACTORS[requirement.extractor](text),
+    );
+    if (result.status === "complete") {
       return this.replyAssistant(
-        await this.runChainSteps(chain, {}),
+        await this.runChainSteps(chain, result.values),
         streaming,
       );
     }
-    const value = EXTRACTORS[requirement.extractor](text);
-    if (value === null) {
-      this.pendingChains.set(this.getSessionId(), chain.id);
-      return this.replyAssistant(requirement.ask, streaming);
-    }
-    return this.replyAssistant(
-      await this.runChainSteps(chain, { [requirement.name]: value }),
-      streaming,
-    );
+    this.pendingChains.set(this.getSessionId(), chain.id, {
+      values: result.values,
+      missing: result.requirement.name,
+      attempts,
+    });
+    return this.replyAssistant(result.requirement.ask, streaming);
   }
 
   /** Ejecuta los pasos de la cadena. Los errores se devuelven como texto. */
   private async runChainSteps(
     chain: ChainDefinition,
-    values: Record<string, string>,
+    values: Record<string, string | undefined>,
   ): Promise<string> {
     const port: ChainPort = {
       mutate: async (cellType) => {
@@ -519,13 +580,32 @@ export class UnifiedCortex extends BaseOrchestrator {
         });
       },
       callTool: (name, args) => this.executeAction(name, args),
-      runSetup: async (sql) => {
-        // DDL de infraestructura: va directo al organismo para que no quede como paso del reflex.
-        await this.organisms[0].callTool("db_query", { sql });
-      },
     };
     try {
-      await runChain(chain, values, port);
+      const viewBefore = this._lastView;
+      const output = await runChain(chain, values, port);
+      const produced = this._lastView;
+      if (
+        produced !== viewBefore &&
+        produced &&
+        !viewFitsDeclaration(produced, chain.view)
+      ) {
+        this.log.warn(
+          "Vista descartada: su tipo no coincide con el declarado por la cadena",
+          {
+            chain: chain.id,
+            declared: chain.view,
+            produced: produced.type,
+          },
+        );
+        this._lastView = viewBefore;
+      }
+      // Si la cadena dejó una vista nueva y aceptada, la respuesta corta apunta a ella.
+      const producedView = this._lastView !== viewBefore;
+      if (chain.respond === "tool") {
+        if (producedView) return chain.done;
+        return extractToolText(output) ?? chain.done;
+      }
       return chain.done;
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);

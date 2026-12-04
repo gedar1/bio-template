@@ -25,7 +25,9 @@ export interface TenantContext {
 const API_SECRET = process.env.API_SECRET || "";
 
 /** Default tenant profile when using API_SECRET auth */
-const DEFAULT_PROFILE = process.env.TENANT_PROFILE || getDefaultProfile();
+function resolveDefaultProfile(): string {
+  return process.env.TENANT_PROFILE || getDefaultProfile();
+}
 
 // ─── Main Function ──────────────────────────────────────────────────────────
 
@@ -190,12 +192,13 @@ function resolvePlatformJwt(
  * Returns admin context for the default tenant profile.
  */
 function resolveApiSecret(): TenantContext {
-  log.debug({ profile: DEFAULT_PROFILE }, "Authenticated via API_SECRET");
+  const profile = resolveDefaultProfile();
+  log.debug({ profile }, "Authenticated via API_SECRET");
 
   return {
     tenant_id: "default",
     role: "platform_owner",
-    profile: DEFAULT_PROFILE,
+    profile,
     auth_type: "api_secret",
   };
 }

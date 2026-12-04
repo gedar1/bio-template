@@ -8,16 +8,11 @@
 import type { ChainDefinition } from "../config/chainSchema.js";
 import { resolveArgs } from "../atoms/chainSpec.js";
 
-/** Célula que guarda las sentencias de preparación (`setup`). */
-export const SETUP_CELL = "memory";
-
 export interface ChainPort {
   /** Cambia la célula activa al tipo indicado. */
   mutate(cellType: string): Promise<void>;
   /** Ejecuta una herramienta de la célula activa y devuelve su salida. */
   callTool(name: string, args: Record<string, unknown>): Promise<unknown>;
-  /** Ejecuta una sentencia SQL de preparación en la célula de memoria. */
-  runSetup(sql: string): Promise<void>;
 }
 
 /**
@@ -26,16 +21,9 @@ export interface ChainPort {
  */
 export async function runChain(
   chain: ChainDefinition,
-  values: Readonly<Record<string, string>>,
+  values: Readonly<Record<string, string | undefined>>,
   port: ChainPort,
 ): Promise<unknown> {
-  if (chain.setup.length > 0) {
-    await port.mutate(SETUP_CELL);
-    for (const sql of chain.setup) {
-      await port.runSetup(sql);
-    }
-  }
-
   let previous: unknown = undefined;
   for (const step of chain.steps) {
     await port.mutate(step.cell);

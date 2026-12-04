@@ -15,14 +15,20 @@ El validador comprueba solo archivos estructurales, JSON y configuración mínim
 
 ```
 packages/core/src/
-├── atoms/                    ← utilidades puras del motor
+├── atoms/                    ← funciones puras del motor
+├── infrastructure/
+│   └── jev/                  ← adaptadores Jev (red, cliente, logging)
+├── types/                    ← contratos compartidos de LLM y reflexes
 ├── cells/                    ← CellServer y adaptadores MCP
 ├── config/
 │   ├── registry.json         ← registry del motor (no reemplazar)
+│   ├── tools.json            ← descripciones de tools del motor
 │   ├── domain-registry.json  ← tipos/tools de tu dominio (editar)
+│   ├── domain-tools.json     ← descripciones de tools del dominio (editar)
 │   ├── domain-profile.ts     ← perfil activo (editar)
 │   ├── domain-agent.md       ← prompt del dominio (editar si existe)
-│   └── profileRegistry.ts    ← registro de perfiles
+│   ├── applicationProfiles.ts ← registra el perfil y el default
+│   └── profileRegistry.ts    ← almacén genérico de perfiles
 ├── molecules/
 │   └── ExampleMolecule.ts    ← punto de partida del dominio (editar o renombrar)
 ├── organisms/, server/, system/ ← motor (no modificar sin necesidad)
@@ -41,6 +47,8 @@ Invoca `.kiro/steering/biocore-create-molecule.md` para el procedimiento complet
 ## 4. Define registry y perfil
 
 Edita `config/domain-registry.json` para declarar el tipo de célula y sus tools. Los nombres deben coincidir con los handlers registrados en `CellServer`. Edita `config/domain-profile.ts` para incluir únicamente las células permitidas y el `agentFile` del dominio. El `type`, los nombres de tools y `allowedCells` deben describir la misma capacidad.
+
+Describe las tools de dominio en `config/domain-tools.json`; `tools.json` queda para el motor. El catálogo de Jev une ambos archivos y rechaza nombres repetidos. `applicationProfiles.ts` registra el perfil de dominio y fija el default; `profileRegistry.ts` es un almacén genérico que arranca vacío y no importa el dominio.
 
 No sustituyas `config/registry.json` del motor durante la personalización. Si una integración requiere tocar `CellServer`, sigue `biocore-create-cell.md` y mantén allí solo orquestación MCP.
 
@@ -66,7 +74,18 @@ DATABASE_DIR=./data
 
 `application-cell.js` importa `createApplicationComposition()` y registra los handlers MCP del dominio. El fallback `cells/CellServer.js` solo conoce las moléculas genéricas y no puede registrar esos handlers. Las BDs de negocio deben quedar aisladas en `DATABASE_DIR/tenants/{tenantId}.db`; no copies `data/`, `*.db` ni `.env` al template.
 
-La selección de cadenas no usa vectores: Jev elige sobre `tools.json` filtrado por las células permitidas. `ReflexMolecule` solo guarda el historial de cadenas.
+## 7. Arranque y sesiones
+
+`applicationProfiles.ts` registra el perfil de dominio y fija el default antes de crear sesiones. `profileRegistry.ts` no precarga ningún perfil.
+
+`atoms/startupGuard.ts` valida dos condiciones de arranque:
+
+- `DEPLOYMENT_MODE=studio` exige `API_SECRET`. Para desarrollo local sin autenticación hay que optar explícitamente con `ALLOW_OPEN_API=true`.
+- `TENANT_PROFILE` es obligatorio y debe estar registrado.
+
+`atoms/chatProfiles.ts` define la clave de sesión. La sesión por defecto usa `tenantId`; una sesión con perfil usa `tenantId::perfil`. El perfil lo decide el servidor, nunca el cuerpo del chat. `TenantManager` aísla historial y células por esa clave, y `removeTenant`/`markForReload` afectan todas las sesiones del tenant.
+
+La selección de cadenas no usa vectores: Jev elige sobre `tools.json` y `domain-tools.json`, filtrados por las células permitidas. `ReflexMolecule` solo guarda el historial de cadenas. El DDL de negocio se crea en el aprovisionamiento; una cadena con `setup` no vacío se rechaza al cargar el perfil.
 
 Usa Vitest y recursos temporales para moléculas. Comprueba `name`/`version`, ejecuta `initialize()` y libera siempre con `dispose()`. No uses APIs externas ni credenciales reales en tests.
 
@@ -93,7 +112,8 @@ El script resuelve `BIO_TEMPLATE_PATH` o `../bio-template`. Copia archivos norma
 ```
 □ pnpm run validate-template pasa
 □ Personalicé ExampleMolecule.ts o creé una molécula con IMolecule
-□ Actualicé domain-registry.json y domain-profile.ts
+□ Actualicé domain-registry.json, domain-tools.json y domain-profile.ts
+□ applicationProfiles.ts registra el perfil y fija el default
 □ El agentFile existe y no contiene secretos
 □ Registré las tools en applicationComposition.ts y no en un switch de CellServer
 □ Añadí tests sin APIs externas, .env, BDs ni datos reales

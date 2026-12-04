@@ -81,16 +81,15 @@ Hallazgos previos a la corrección, conservados como referencia:
 - El SSE de logs envía la API key como query param (`?apiKey=`). Puede quedar registrada en logs de proxy o en el historial.
   _Propuesta:_ verificar el flujo de autenticación del tenant de extremo a extremo y mover la key fuera de la URL.
 
-**P5. Migraciones al arrancar sin respaldo.**
-`ReflexMolecule.runMigration()` ejecuta `DROP TABLE` en cada arranque. No hace copia de seguridad.
-_Propuesta:_ migraciones explícitas, idempotentes y con respaldo previo.
+**P5. Migraciones al arrancar sin respaldo. (Resuelto)**
+`ReflexMolecule` ya no ejecuta `runMigration()` ni `DROP TABLE` al arrancar. El esquema se crea con `CREATE TABLE IF NOT EXISTS`; el DDL de negocio pertenece al aprovisionamiento del tenant, no a las cadenas.
 
 **P6. Restos del proyecto original en el repositorio del template.**
 Scripts ad hoc en la raíz (`analyze-reflexes.mjs`, `audit-reflexes.js`, `cleanup-db.ts`, `copy-db-to-project.js`) y `.agents/` con artefactos de tareas.
 _Propuesta:_ mover a `scripts/` lo que se conserve y borrar el resto.
 
 **P7. Sin pruebas automatizadas del dashboard.**
-El core tiene 45 pruebas. El dashboard solo se verifica con `tsc`.
+El core tiene 115 pruebas. El dashboard solo se verifica con `tsc`.
 _Propuesta:_ pruebas de componentes y del hook `useApi` (caché, deduplicación, pausa al ocultar la pestaña).
 
 **P8. Documentación que se desincroniza.**
@@ -103,7 +102,7 @@ _Propuesta:_ una fuente por tema, con fecha de revisión en cada documento.
 
 - Verificar P4 (token de tenant y query param de la API key).
 - Corregir P6: mover o borrar scripts de la raíz.
-- Documentar la decisión sobre P5 y reemplazar el `DROP TABLE` en cada arranque.
+- Documentar la decisión sobre P5 y reemplazar el `DROP TABLE` en cada arranque. **Hecho.**
 
 **Fase 2: desacoplar el dominio (antes del proyecto de contabilidad)**
 

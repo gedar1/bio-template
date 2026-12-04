@@ -1,0 +1,7 @@
+{
+  "create_record": "Crea un registro del dominio con nombre y datos opcionales.",
+  "get_record": "Obtiene un registro del dominio por su ID.",
+  "list_records": "Lista registros del dominio, con filtro opcional por estado y límite.",
+  "update_record_status": "Actualiza el estado de un registro del dominio.",
+  "delete_record": "Elimina un registro del dominio por su ID."
+}

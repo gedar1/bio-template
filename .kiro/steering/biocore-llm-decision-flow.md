@@ -26,7 +26,7 @@ Un tipo declarado en `registry.json` sin handler no aparece en la herramienta. H
 - `stimulate_differentiation`, siempre.
 - Las herramientas del tipo activo. Antes de la primera mutación, la célula no tiene ninguna.
 
-`tools.json` y `registry.json` no llegan al LLM. `tools.json` solo alimenta el catálogo de Jev (ver [[biocore-jev-pre-routing]]).
+`tools.json`, `domain-tools.json` y `registry.json` no llegan al LLM. Los dos primeros solo alimentan el catálogo de Jev (ver [[biocore-jev-pre-routing]]).
 
 ## Niveles de decisión antes del LLM
 

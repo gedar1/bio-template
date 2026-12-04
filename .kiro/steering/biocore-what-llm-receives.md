@@ -50,7 +50,7 @@ Cada herramienta llega con `name`, `description` e `inputSchema`.
 
 ## Lo que no recibe
 
-- `registry.json`, `domain-registry.json` ni `tools.json`.
+- `registry.json`, `domain-registry.json`, `tools.json` ni `domain-tools.json`.
 - Herramientas de células que no son el tipo activo.
 - Estado interno de las moléculas, conexiones ni recursos.
 
