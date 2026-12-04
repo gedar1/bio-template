@@ -44,6 +44,7 @@ function createBaseTemplate(): string {
   writeJson(root, "packages/core/src/config/domain-registry.json", {
     cells: [{ type: "example", tools: [] }],
   });
+  writeJson(root, "packages/core/src/config/domain-tools.json", {});
   writeJson(root, "packages/core/src/config/tools.json", {});
   write(root, "packages/core/src/config/profileRegistry.ts");
   write(

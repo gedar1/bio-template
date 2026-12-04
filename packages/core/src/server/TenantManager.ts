@@ -16,6 +16,7 @@ import {
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getModuleDir, resolveDataPath } from "../atoms/paths.js";
+import { sessionKey } from "../atoms/chatProfiles.js";
 import type { TenantRegistryService } from "./services/TenantRegistryService.js";
 import type { IUsageMetricsSink } from "../system/interfaces/IUsageMetricsSink.js";
 import type { CircuitState } from "../infrastructure/CircuitBreaker.js";
@@ -120,17 +121,22 @@ export class TenantManager {
    * @param tenantId - Identificador único del tenant
    * @param profileName - Perfil de dominio (default: env TENANT_PROFILE o el perfil editable)
    */
-  async getTenant(tenantId: string, profileName?: string): Promise<TenantInfo> {
-    const existing = this.tenants.get(tenantId);
+  async getTenant(
+    tenantId: string,
+    requestedProfile?: string,
+  ): Promise<TenantInfo> {
+    const profileName = this.resolveKnownProfile(tenantId, requestedProfile);
+    const key = sessionKey(tenantId, profileName);
+    const existing = this.tenants.get(key);
     if (existing) {
       existing.lastActivity = Date.now();
 
       // If marked for reload (e.g. profile changed), recreate with new profile
       if (existing.needsReload) {
         log.info({ tenantId }, "Session marked for reload — recreating tenant");
-        this.tenants.delete(tenantId);
+        this.tenants.delete(key);
         // Recurse to create fresh session with the new profile
-        return this.getTenant(tenantId, profileName ?? existing.profile);
+        return this.getTenant(tenantId, requestedProfile);
       }
 
       return existing;
@@ -205,9 +211,9 @@ export class TenantManager {
       organism,
     };
 
-    this.tenants.set(tenantId, tenant);
+    this.tenants.set(key, tenant);
     log.info(
-      { tenantId, profile, totalTenants: this.tenants.size },
+      { tenantId, profile, session: key, totalTenants: this.tenants.size },
       "Tenant listo",
     );
     return tenant;
@@ -261,17 +267,26 @@ export class TenantManager {
   /**
    * Envía un mensaje al Cortex de un tenant.
    */
-  async chat(tenantId: string, message: string): Promise<string> {
-    return (await this.chatWithView(tenantId, message)).text;
+  async chat(
+    tenantId: string,
+    message: string,
+    profile?: string,
+  ): Promise<string> {
+    return (await this.chatWithView(tenantId, message, profile)).text;
   }
 
   /**
    * Igual que chat, pero devuelve también la última vista de datos de la sesión.
    */
-  async chatWithView(tenantId: string, message: string): Promise<ChatResult> {
-    const release = await this.acquireTenant(tenantId);
+  async chatWithView(
+    tenantId: string,
+    message: string,
+    profile?: string,
+  ): Promise<ChatResult> {
+    const profileName = this.resolveKnownProfile(tenantId, profile);
+    const release = await this.acquireTenant(sessionKey(tenantId, profileName));
     try {
-      const tenant = await this.getTenant(tenantId);
+      const tenant = await this.getTenant(tenantId, profileName);
       tenant.lastActivity = Date.now();
       const beforeSize = tenant.cortex.getHistory().length;
       await tenant.cortex.chat(message);
@@ -297,15 +312,33 @@ export class TenantManager {
     tenantId: string,
     message: string,
     signal?: AbortSignal,
+    profile?: string,
   ): AsyncGenerator<string> {
-    const release = await this.acquireTenant(tenantId);
+    const profileName = this.resolveKnownProfile(tenantId, profile);
+    const release = await this.acquireTenant(sessionKey(tenantId, profileName));
     try {
-      const tenant = await this.getTenant(tenantId);
+      const tenant = await this.getTenant(tenantId, profileName);
       tenant.lastActivity = Date.now();
       yield* tenant.cortex.chatStream(message, signal);
     } finally {
       release();
     }
+  }
+
+  /** Perfil pedido si está registrado; si no, la sesión por defecto del tenant. */
+  private resolveKnownProfile(
+    tenantId: string,
+    requested?: string,
+  ): string | undefined {
+    if (!requested) return undefined;
+    const known =
+      getAvailableProfiles()[requested] ?? tenantProfiles.profiles[requested];
+    if (known) return requested;
+    log.warn(
+      { tenantId, profile: requested },
+      "Perfil no registrado; se usa la sesión por defecto",
+    );
+    return undefined;
   }
 
   private async acquireTenant(tenantId: string): Promise<() => void> {
@@ -325,14 +358,18 @@ export class TenantManager {
     };
   }
 
-  /** Elimina un tenant y libera recursos */
+  /** Elimina un tenant y todas sus sesiones de perfil. */
   async removeTenant(tenantId: string): Promise<boolean> {
-    const tenant = this.tenants.get(tenantId);
-    if (!tenant) return false;
-
-    log.info({ tenantId }, "Eliminando tenant");
-    this.tenants.delete(tenantId);
-    return true;
+    let removed = false;
+    for (const [key, tenant] of this.tenants) {
+      if (tenant.id === tenantId) {
+        this.tenants.delete(key);
+        this.tenantQueues.delete(key);
+        removed = true;
+      }
+    }
+    if (removed) log.info({ tenantId }, "Eliminando tenant");
+    return removed;
   }
 
   /**
@@ -343,12 +380,17 @@ export class TenantManager {
    * @returns true if the tenant had an active session that was marked, false otherwise
    */
   markForReload(tenantId: string): boolean {
-    const tenant = this.tenants.get(tenantId);
-    if (!tenant) return false;
-
-    tenant.needsReload = true;
-    log.info({ tenantId }, "Session marked for reload on next request");
-    return true;
+    let marked = false;
+    for (const tenant of this.tenants.values()) {
+      if (tenant.id === tenantId) {
+        tenant.needsReload = true;
+        marked = true;
+      }
+    }
+    if (marked) {
+      log.info({ tenantId }, "Session marked for reload on next request");
+    }
+    return marked;
   }
 
   /** Elimina tenants que llevan más de idleTimeoutMs sin actividad */
