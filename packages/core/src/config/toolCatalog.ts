@@ -1,10 +1,9 @@
 /**
  * Catálogo de herramientas que Jev recibe como criterios para elegir la cadena.
  *
- * Fuente de nombres y descripciones: config/tools.json.
- * Este módulo solo filtra ese archivo: deja las herramientas que pertenecen a
- * una célula permitida para el tenant. La pertenencia a célula sale de
- * registry.json y domain-registry.json (célula → herramientas).
+ * `tools.json` aporta las descripciones y los registries aportan la célula.
+ * Las herramientas de dominio pueden tener un catálogo propio en una vertical;
+ * este módulo solo valida y filtra las entradas presentes en este catálogo.
  */
 
 import { createRequire } from "node:module";
@@ -18,6 +17,17 @@ interface RegistryCell {
 
 interface RegistryFile {
   readonly cells?: readonly RegistryCell[];
+}
+
+export interface ToolCatalogEntry {
+  readonly name: string;
+  readonly description: string;
+  readonly cell: string;
+}
+
+export interface ToolCatalogIssue {
+  readonly tool: string;
+  readonly reason: "empty_name" | "empty_description" | "missing_cell";
 }
 
 const toolDescriptions = require("./tools.json") as Readonly<
@@ -45,23 +55,51 @@ function buildToolCells(): Map<string, Set<string>> {
 
 const TOOL_CELLS = buildToolCells();
 
+export function buildToolCatalogEntries(
+  allowedCells: readonly string[],
+): ToolCatalogEntry[] {
+  const allowed = new Set(allowedCells);
+  const entries: ToolCatalogEntry[] = [];
+  for (const [name, description] of Object.entries(toolDescriptions)) {
+    const cells = TOOL_CELLS.get(name);
+    const cell = [...(cells ?? [])].find((candidate) => allowed.has(candidate));
+    if (cell) entries.push({ name, description, cell });
+  }
+  return entries;
+}
+
+/** Valida el contrato mínimo de las entradas que pueden llegar a Jev. */
+export function validateToolCatalog(
+  entries: readonly ToolCatalogEntry[],
+): ToolCatalogIssue[] {
+  const issues: ToolCatalogIssue[] = [];
+  const names = new Set<string>();
+  for (const entry of entries) {
+    if (!entry.name.trim() || names.has(entry.name)) {
+      issues.push({ tool: entry.name, reason: "empty_name" });
+    }
+    if (!entry.description.trim()) {
+      issues.push({ tool: entry.name, reason: "empty_description" });
+    }
+    if (!entry.cell.trim()) {
+      issues.push({ tool: entry.name, reason: "missing_cell" });
+    }
+    names.add(entry.name);
+  }
+  return issues;
+}
+
 /**
- * Devuelve las entradas de tools.json cuya célula está entre las permitidas.
- *
- * @param allowedCells - Tipos de célula permitidos para el tenant
- * @returns Mapa nombre → descripción para los criterios de Jev
+ * Devuelve las entradas de tools.json en el formato histórico nombre → descripción.
+ * Se conserva para no cambiar el contrato de Jev ni de las estrategias existentes.
  */
 export function buildJevToolCatalog(
   allowedCells: readonly string[],
 ): Record<string, string> {
-  const allowed = new Set(allowedCells);
-  const catalog: Record<string, string> = {};
-  for (const [name, description] of Object.entries(toolDescriptions)) {
-    const cells = TOOL_CELLS.get(name);
-    if (!cells) continue;
-    if ([...cells].some((cell) => allowed.has(cell))) {
-      catalog[name] = description;
-    }
-  }
-  return catalog;
+  return Object.fromEntries(
+    buildToolCatalogEntries(allowedCells).map(({ name, description }) => [
+      name,
+      description,
+    ]),
+  );
 }

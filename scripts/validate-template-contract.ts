@@ -286,7 +286,13 @@ function checkToolNames(root: string, issues: TemplateContractIssue[]): void {
 
   const tools = readJson(root, "packages/core/src/config/tools.json", issues);
   if (isRecord(tools)) {
-    for (const name of Object.keys(tools)) {
+    for (const [name, description] of Object.entries(tools)) {
+      if (typeof description !== "string" || description.trim() === "") {
+        issues.push({
+          path: "packages/core/src/config/tools.json",
+          message: `descripción vacía o inválida para la herramienta: ${name}`,
+        });
+      }
       if (!registered.has(name)) {
         issues.push({
           path: "packages/core/src/config/tools.json",
