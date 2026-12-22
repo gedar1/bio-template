@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import type { RunCardProps } from "./RunCard.types";
 import { StepRow } from "../StepRow";
+import { ToolResultView } from "../../../ToolResultView";
 import { Spinner } from "../Spinner";
 import {
   SPINNER_DETECTING,
@@ -69,10 +70,15 @@ export const RunCard: React.FC<RunCardProps> = ({ run, onRetry }) => {
           />
         )}
         {run.stage === "done" && (
-          <p className="flex items-center gap-2 text-sm text-green-400">
-            <CheckCircle className="h-4 w-4" aria-hidden />
-            {run.summary}
-          </p>
+          <>
+            {run.summary && (
+              <p className="flex items-center gap-2 text-sm text-green-400">
+                <CheckCircle className="h-4 w-4" aria-hidden />
+                {run.summary}
+              </p>
+            )}
+            {run.result?.view && <ToolResultView view={run.result.view} />}
+          </>
         )}
         {run.stage === "error" && (
           <div className="flex flex-col gap-2">

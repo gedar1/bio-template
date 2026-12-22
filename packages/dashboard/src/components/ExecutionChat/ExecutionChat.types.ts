@@ -1,3 +1,5 @@
+import type { StructuredToolResult } from "../../types/structuredToolResult";
+
 export interface ExecutionChatProps {
   tenantId: string;
 }
@@ -23,7 +25,7 @@ export type ExecutionEvent =
   | { type: "chain"; steps: string[] }
   | { type: "step"; index: number; status: StepStatus }
   | { type: "persisting" }
-  | { type: "done"; summary: string }
+  | { type: "done"; summary: string; result?: StructuredToolResult }
   | { type: "error"; message: string };
 
 export interface ExecutionRun {
@@ -32,5 +34,6 @@ export interface ExecutionRun {
   stage: ExecutionStage;
   steps: ExecutionStep[];
   summary?: string;
+  result?: StructuredToolResult;
   errorMessage?: string;
 }

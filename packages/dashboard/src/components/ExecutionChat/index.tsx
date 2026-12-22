@@ -12,6 +12,7 @@ import {
 import { postChat, refreshApi } from "../../hooks/useApi";
 import { RunCard } from "./components";
 import { IS_STUDIO_MODE } from "../../utils/deploymentMode";
+import { parseStructuredToolResult } from "../../types/structuredToolResult";
 import { BRAND_NAME } from "../../utils/brand";
 import Icon from "../../assets/svg_spiners/Icon";
 import BloubAttentif from "../../assets/bloub-galet-attentif-ambre-anime.svg?react";
@@ -64,7 +65,14 @@ export const ExecutionChat: React.FC<ExecutionChatProps> = ({ tenantId }) => {
         if (typeof result?.response !== "string") {
           throw new Error("Respuesta inválida del backend");
         }
-        emit({ type: "done", summary: result.response });
+        emit({
+          type: "done",
+          summary: result.response,
+          result:
+            parseStructuredToolResult(
+              result.result ?? result.structuredResult,
+            ) ?? undefined,
+        });
       } catch (err: unknown) {
         emit({
           type: "error",

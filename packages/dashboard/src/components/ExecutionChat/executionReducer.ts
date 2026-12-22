@@ -40,7 +40,12 @@ export function reduceExecutionEvent(
     case "persisting":
       return { ...run, stage: "persisting" };
     case "done":
-      return { ...run, stage: "done", summary: event.summary };
+      return {
+        ...run,
+        stage: "done",
+        summary: event.summary,
+        result: event.result,
+      };
     case "error":
       return { ...run, stage: "error", errorMessage: event.message };
   }

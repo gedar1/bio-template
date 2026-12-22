@@ -2,6 +2,7 @@ import { getDefaultProfile } from "../../config/profileRegistry.js";
 import { HealthServer } from "../HealthServer.js";
 import type { TenantManager } from "../TenantManager.js";
 import { summarizeToolResult } from "../../atoms/toolResultFormatter.js";
+import { parseStructuredToolResult } from "../../atoms/structuredToolResult.js";
 import { resolveRequestAuth } from "../middleware/tenantAuth.js";
 import {
   resolveTenantAccess,
@@ -137,7 +138,12 @@ export function setupDashboardRoutes(
     const tenantId = access.tenantId;
     try {
       const response = await tenantManager.chat(tenantId, body.message);
-      return { tenantId, response };
+      const structuredResult = parseStructuredToolResult(response);
+      return {
+        tenantId,
+        response: structuredResult?.text ?? response,
+        ...(structuredResult ? { result: structuredResult } : {}),
+      };
     } catch (error: any) {
       return { tenantId, error: error.message };
     }
