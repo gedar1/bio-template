@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { IMolecule } from "../molecules/interfaces/IMolecule.js";
 import type { Registry } from "../config/mergeRegistry.js";
+import type { TenantScope } from "../atoms/tenantScope.js";
 
 /** Recursos creados por una cell durante una mutación.*/
 export interface CellResource {
@@ -11,6 +12,7 @@ export interface CellResource {
 /** Contexto disponible para factories y registrars de una cell. */
 export interface CellRuntimeContext {
   readonly tenantId: string;
+  readonly tenantScope: TenantScope;
   readonly tenantDbPath: string;
   readonly values: Readonly<Record<string, unknown>>;
   readonly resources: ReadonlyMap<string, IMolecule>;

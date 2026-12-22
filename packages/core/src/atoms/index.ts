@@ -17,6 +17,8 @@ export type {
 export { normalizeSequence } from "./sequence.js";
 export { summarizeToolResult } from "./toolResultFormatter.js";
 export { getModuleDir, getProjectRoot } from "./paths.js";
+export { checkTenantScope, singleTenantScope } from "./tenantScope.js";
+export type { TenantScope, TenantScopeCheck } from "./tenantScope.js";
 export { preCellRoute } from "./cellRouter.js";
 export type { CellRouteResult, RouterHistoryEntry } from "./cellRouter.js";
 export {

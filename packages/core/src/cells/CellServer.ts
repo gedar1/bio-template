@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { mkdirSync, existsSync } from "node:fs";
 import { getModuleDir, resolveDataPath } from "../atoms/paths.js";
+import { singleTenantScope, type TenantScope } from "../atoms/tenantScope.js";
 
 // Importar todas las moléculas
 import { DatabaseMolecule } from "../molecules/DatabaseMolecule.js";
@@ -51,6 +52,7 @@ const registry: Registry = loadApplicationRegistry();
 export interface CellServerOptions {
   readonly allowedCells?: readonly string[];
   readonly tenantId?: string;
+  readonly tenantScope?: TenantScope;
   readonly composition?: CellComposition;
   readonly context?: Readonly<Record<string, unknown>>;
 }
@@ -98,6 +100,9 @@ export class CellServer implements ICell {
   /** ID del tenant que opera este CellServer */
   private readonly tenantId: string;
 
+  /** Alcance de tenants autorizado para tools de la aplicación. */
+  private readonly tenantScope: TenantScope;
+
   /** Ruta de la BD específica del tenant */
   private readonly tenantDbPath: string;
 
@@ -136,6 +141,7 @@ export class CellServer implements ICell {
 
     this.tenantId =
       options.tenantId || process.env.BIOCORE_TENANT_ID || "default";
+    this.tenantScope = options.tenantScope ?? singleTenantScope(this.tenantId);
     this.applicationContext = options.context ?? {};
 
     const dataDir = resolveDataPath(process.env.DATABASE_DIR || "./data");
@@ -458,6 +464,7 @@ export class CellServer implements ICell {
   ): CellRuntimeContext {
     return {
       tenantId: this.tenantId,
+      tenantScope: this.tenantScope,
       tenantDbPath: this.tenantDbPath,
       values: this.applicationContext,
       resources: this.resources,

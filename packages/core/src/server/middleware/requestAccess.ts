@@ -10,6 +10,10 @@ import {
 import { validatePlatformToken } from "./platformAuth.js";
 import { resolveRequestAuth } from "./tenantAuth.js";
 import type { TenantAuthService } from "../services/TenantAuthService.js";
+import {
+  singleTenantScope,
+  type TenantScope,
+} from "../../atoms/tenantScope.js";
 
 /**
  * Control de acceso por petición.
@@ -33,7 +37,7 @@ export type AccessRole =
   | "platform_owner";
 
 export type TenantAccessResult =
-  | { ok: true; tenantId: string }
+  | { ok: true; tenantId: string; scope: TenantScope }
   | { ok: false; error: string; code: "ACCESS_DENIED" };
 
 export type PlatformAccessResult =
@@ -52,13 +56,21 @@ export function resolveTenantAccess(
   tenantAuthService?: TenantAuthService,
 ): TenantAccessResult {
   if (getDeploymentMode() === "single") {
-    return { ok: true, tenantId: getSingleTenantId() };
+    return {
+      ok: true,
+      tenantId: getSingleTenantId(),
+      scope: singleTenantScope(getSingleTenantId()),
+    };
   }
 
   const requested = params.tenantId as string | undefined;
 
   if (!isAuthEnabled()) {
-    return { ok: true, tenantId: requested || "default" };
+    return {
+      ok: true,
+      tenantId: requested || "default",
+      scope: singleTenantScope(requested || "default"),
+    };
   }
 
   const authHeader = params._authHeader as string | undefined;
@@ -69,14 +81,22 @@ export function resolveTenantAccess(
   if (tenantAuthService) {
     const ctx = resolveRequestAuth(authHeader, tenantAuthService);
     if (!("error" in ctx) && ctx.auth_type === "tenant_jwt") {
-      return { ok: true, tenantId: ctx.tenant_id };
+      return {
+        ok: true,
+        tenantId: ctx.tenant_id,
+        scope: singleTenantScope(ctx.tenant_id),
+      };
     }
   }
 
   const isPlatform = "payload" in validatePlatformToken(authHeader);
   if (isPlatform || isApiSecretRequest(authHeader)) {
     return requested
-      ? { ok: true, tenantId: requested }
+      ? {
+          ok: true,
+          tenantId: requested,
+          scope: { mode: "all", tenantIds: [] },
+        }
       : denied("tenantId requerido");
   }
 
