@@ -8,6 +8,7 @@ import {
 } from "../../molecules/ReflexMolecule.js";
 import type { IPerfTracker } from "./IPerfTracker.js";
 import type { IReflexExecutor } from "./IReflexExecutor.js";
+import type { IJevEvaluationSink } from "../interfaces/IJevEvaluationSink.js";
 
 /**
  * Implementación por defecto de IReflexExecutor.
@@ -19,14 +20,23 @@ export class DefaultReflexExecutor implements IReflexExecutor {
   private readonly reflex: ReflexMolecule;
   private readonly perf: IPerfTracker;
   private readonly log: ILogger;
+  private readonly jevEvaluationSink: IJevEvaluationSink;
 
   /** Pasos acumulados en la sesión actual (se resetean al llamar saveReflex). */
   private _currentSteps: ReflexStep[] = [];
   /** Input del usuario de la sesión actual (para generar el embedding). */
   private _currentInput: string = "";
 
-  constructor(reflex?: ReflexMolecule, perf?: IPerfTracker, logger?: ILogger) {
+  constructor(
+    reflex?: ReflexMolecule,
+    perf?: IPerfTracker,
+    logger?: ILogger,
+    jevEvaluationSink?: IJevEvaluationSink,
+  ) {
     this.log = logger ?? createLogger("ReflexExecutor");
+    this.jevEvaluationSink = jevEvaluationSink ?? {
+      record: (event) => this.log.info("Jev evaluation", { ...event }),
+    };
     this.perf = perf as IPerfTracker;
     // ReflexMolecule requiere un PerfMonitor concreto; si se inyecta un
     // IPerfTracker que expone `monitor`, se usa; en otro caso ReflexMolecule
@@ -60,7 +70,9 @@ export class DefaultReflexExecutor implements IReflexExecutor {
       }
 
       const { jevEvaluateAll } = await import("../../atoms/reflexSelector.js");
-      const selection = await jevEvaluateAll(input, catalog);
+      const selection = await jevEvaluateAll(input, catalog, {
+        sink: this.jevEvaluationSink,
+      });
 
       if (!selection) {
         this.log.debug("Jev no sugirió cadena para el input");

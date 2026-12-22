@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
 import { TypeSafeClient, choice, noul } from "@typesafe-ai/sdk";
 import { createLogger } from "../config/logger.js";
 import type { ReflexRecord } from "../molecules/ReflexMolecule.js";
+import type { IJevEvaluationSink } from "../system/interfaces/IJevEvaluationSink.js";
 
 const log = createLogger("ReflexSelector");
 
@@ -32,6 +34,34 @@ function getJevClient(): TypeSafeClient | null {
   return jevClient;
 }
 
+export interface JevEvaluateOptions {
+  readonly sink?: IJevEvaluationSink;
+  readonly now?: () => number;
+}
+
+function digestInput(message: string): string {
+  return createHash("sha256").update(message).digest("hex").slice(0, 16);
+}
+
+/** Registra un evento sin exponer el texto completo del usuario. */
+function emitEvaluation(
+  sink: IJevEvaluationSink | undefined,
+  event: Omit<
+    import("../system/interfaces/IJevEvaluationSink.js").JevEvaluationEvent,
+    "timestamp" | "inputDigest" | "toolCount"
+  >,
+  message: string,
+  toolCount: number,
+  now: () => number,
+): void {
+  sink?.record({
+    ...event,
+    timestamp: now(),
+    inputDigest: digestInput(message),
+    toolCount,
+  });
+}
+
 /**
  * Elige la cadena de herramientas con dos llamadas secuenciales a Jev.
  *
@@ -48,7 +78,9 @@ function getJevClient(): TypeSafeClient | null {
 export async function jevEvaluateAll(
   message: string,
   toolsData: Record<string, string>,
+  options: JevEvaluateOptions = {},
 ): Promise<ReflexSelection | null> {
+  const { sink, now = Date.now } = options;
   if (Object.keys(toolsData).length === 0) return null;
 
   const client = getJevClient();
@@ -83,6 +115,18 @@ export async function jevEvaluateAll(
       { primaryStep, primaryConfidence, isMultiStep },
       "Jev primer paso",
     );
+    emitEvaluation(
+      sink,
+      {
+        phase: "first-step",
+        primaryStep,
+        primaryConfidence,
+        isMultiStep,
+      },
+      message,
+      Object.keys(toolsData).length,
+      now,
+    );
 
     if (primaryConfidence < REFLEX_SELECTION_THRESHOLD) {
       log.debug(
@@ -92,6 +136,19 @@ export async function jevEvaluateAll(
           primaryStep,
         },
         "Jev primary confidence below guard; no chain",
+      );
+      emitEvaluation(
+        sink,
+        {
+          phase: "rejected",
+          primaryStep,
+          primaryConfidence,
+          isMultiStep,
+          reason: "confidence_below_threshold",
+        },
+        message,
+        Object.keys(toolsData).length,
+        now,
       );
       return null;
     }
@@ -123,6 +180,20 @@ export async function jevEvaluateAll(
       { nextStep: nextChoice, nextConfidence, isMultiStep },
       "Jev siguiente paso",
     );
+    emitEvaluation(
+      sink,
+      {
+        phase: "next-step",
+        primaryStep,
+        primaryConfidence,
+        nextStep: secondStep,
+        nextConfidence,
+        isMultiStep,
+      },
+      message,
+      Object.keys(toolsData).length,
+      now,
+    );
 
     const record: ReflexRecord = {
       id: 0, // Placeholder: la sugerencia de Jev no es un reflex guardado
@@ -145,6 +216,21 @@ export async function jevEvaluateAll(
       },
       "Jev execution chain resolved",
     );
+    emitEvaluation(
+      sink,
+      {
+        phase: "resolved",
+        primaryStep,
+        primaryConfidence,
+        nextStep: secondStep,
+        nextConfidence,
+        isMultiStep,
+        sequence: executionChain.join("→"),
+      },
+      message,
+      Object.keys(toolsData).length,
+      now,
+    );
 
     return {
       record,
@@ -157,6 +243,16 @@ export async function jevEvaluateAll(
         error: error instanceof Error ? error.message : String(error),
       },
       "Jev evaluation failed; no chain suggested",
+    );
+    emitEvaluation(
+      sink,
+      {
+        phase: "error",
+        reason: error instanceof Error ? error.message : String(error),
+      },
+      message,
+      Object.keys(toolsData).length,
+      now,
     );
     return null;
   }
