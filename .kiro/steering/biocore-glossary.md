@@ -85,7 +85,8 @@ Función pura sin estado ni efectos. No importa moléculas, células, organismos
 - **Directorio:** `atoms/*.ts`
 - **Funciones de esquema y herramientas:** `cleanSchemaForLLM()`, `deduplicateTools()` (`schema.ts`); `formatToolsForAnthropic()`, `formatToolsForGemini()`, `formatToolsForOpenAI()` (`toolFormat.ts`)
 - **Funciones de registro:** `resolveTools()`, `resolveAllTools()` (`registry.ts`)
-- **Funciones de Jev:** `jevEvaluateAll()` (`reflexSelector.ts`); `preCellRoute()` (`cellRouter.ts`); `extractUrl()` (`chainExtraction.ts`); `chainSequence()`, `sequenceKey()`, `resolveArgs()` (`chainSpec.ts`)
+- **Funciones de Jev:** `jevEvaluateAll()` (`reflexSelector.ts`); `preCellRoute()` (`cellRouter.ts`)
+- **Funciones de cadenas:** `extractUrl()` (`chainExtraction.ts`); `chainSequence()`, `sequenceKey()`, `resolveArgs()` (`chainSpec.ts`); `extractPeriod()` (`periodExtraction.ts`); `findTemporalToolIssue()` (`temporalToolGuard.ts`)
 - **Exportado sin uso en el chat:** `chooseModel()` (`modelSelection.ts`). El proveedor se elige por configuración, no por esta función.
 - **Relacionado:** [[biocore-what-llm-receives]]
 

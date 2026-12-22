@@ -13,13 +13,14 @@
  * Limitaciones deliberadas de esta versión:
  *   - `requires` admite hasta 3 datos. Se piden en orden; un dato `optional` que no llega
  *     se omite sin preguntar, y el paso se ejecuta sin ese argumento.
+ *   - `period` normaliza periodos explícitos a `AAAA-MM` o `AAAA-Tn`.
  *   - `setup` se ejecuta en la célula `memory` antes del primer paso.
  */
 
 import { z } from "zod";
 
 /** Extractores de datos del mensaje. Los implementa el motor en `atoms/chainSpec.ts`. */
-export const EXTRACTOR_NAMES = ["url", "text"] as const;
+export const EXTRACTOR_NAMES = ["url", "text", "period"] as const;
 export type ExtractorName = (typeof EXTRACTOR_NAMES)[number];
 
 export const ChainStepSchema = z.object({

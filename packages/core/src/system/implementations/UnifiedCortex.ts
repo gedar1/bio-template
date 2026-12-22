@@ -52,6 +52,7 @@ import {
 } from "../../atoms/chainSpec.js";
 import { collectRequirements } from "../../atoms/chainRequirements.js";
 import { extractToolText } from "../../atoms/chainResponse.js";
+import { findTemporalToolIssue } from "../../atoms/temporalToolGuard.js";
 import type { ChainDefinition } from "../../config/chainSchema.js";
 import { runChain, type ChainPort } from "../chainRunner.js";
 import { DefaultPendingChainStore } from "../strategies/DefaultPendingChainStore.js";
@@ -349,9 +350,13 @@ export class UnifiedCortex extends BaseOrchestrator {
         }
 
         this.addAssistant(response);
-        await this.executeToolCalls(response.toolCalls, () => {
-          effectsStarted = true;
-        });
+        await this.executeToolCalls(
+          response.toolCalls,
+          () => {
+            effectsStarted = true;
+          },
+          cleanText,
+        );
         await this.refreshTools();
         if (index !== 0 || effectsStarted) {
           // The active provider is fixed after the first tool response.
@@ -372,9 +377,13 @@ export class UnifiedCortex extends BaseOrchestrator {
               : next.text;
           }
           this.addAssistant(next);
-          await this.executeToolCalls(next.toolCalls, () => {
-            effectsStarted = true;
-          });
+          await this.executeToolCalls(
+            next.toolCalls,
+            () => {
+              effectsStarted = true;
+            },
+            cleanText,
+          );
           await this.refreshTools();
         }
         throw new ProviderError(
@@ -620,10 +629,22 @@ export class UnifiedCortex extends BaseOrchestrator {
   private async executeToolCalls(
     calls: readonly LLMToolCall[],
     onSuccess: () => void,
+    userInput: string,
   ): Promise<void> {
     for (let index = 0; index < calls.length; index += 1) {
       const call = calls[index];
       try {
+        const temporalIssue = findTemporalToolIssue(call.arguments, userInput);
+        if (temporalIssue) {
+          this.historyManager.addStructuredMessage(this.getSessionId(), {
+            role: "tool",
+            toolCallId: call.id,
+            name: call.name,
+            content: `[TEMPORAL_INPUT_REQUIRED] ${temporalIssue.message}`,
+            isError: true,
+          });
+          continue;
+        }
         const result = await this.executeAction(call.name, call.arguments);
         onSuccess();
         this.historyManager.addStructuredMessage(this.getSessionId(), {

@@ -86,6 +86,16 @@ describe("ChainDefinitionSchema requires", () => {
     });
   });
 
+  it("acepta el extractor de periodos", () => {
+    const result = ChainDefinitionSchema.safeParse(
+      chainWith([{ name: "period", extractor: "period", ask: "¿Periodo?" }], {
+        periodo: "$requires.period",
+      }),
+    );
+
+    expect(result.success).toBe(true);
+  });
+
   it("rechaza nombres repetidos", () => {
     const result = ChainDefinitionSchema.safeParse(
       chainWith([
